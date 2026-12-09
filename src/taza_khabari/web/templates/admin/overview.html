@@ -104,7 +104,10 @@
         <td><span class="stamp {% if a.alert_level=='breaking' %}stamp-solid{% endif %}">{{ a.alert_level | upper }}</span></td>
         <td><code>{{ a.topic_slug }}</code></td>
         <td>{{ a.headline }}</td>
-        <td><span class="stamp stamp-muted">{{ a.status | upper }}</span></td>
+        <td>
+          <span class="stamp stamp-muted">{{ a.status | upper }}</span>
+          {% if a.delivery_error %}<div class="muted" style="font-size:0.75rem;margin-top:3px;">{{ a.delivery_error }}</div>{% endif %}
+        </td>
         <td class="muted">{{ a.created_at | to_ist }}</td>
         <td>
           <form method="post" action="/admin/alerts/{{ a.id }}/dispatch" style="display:inline;">

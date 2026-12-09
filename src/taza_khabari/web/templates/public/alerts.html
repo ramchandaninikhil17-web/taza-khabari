@@ -23,6 +23,7 @@
         </div>
         <span class="story-meta">{{ a.created_at | to_ist }}</span>
       </div>
+      {% if a.delivery_error %}<div class="muted" style="margin-bottom:4px;">Delivery note: {{ a.delivery_error }}</div>{% endif %}
       <pre class="tg-preview-box" style="margin:6px 0;">{{ a.body_text }}</pre>
       <details style="margin-top:6px;">
         <summary class="story-meta" style="cursor:pointer;">Audit Trail: Why this alert was generated</summary>

@@ -300,11 +300,36 @@ def parse_page_watch(raw_bytes: bytes, config: dict[str, Any], base_url: str) ->
     entries: list[ParsedEntry] = []
     seen_urls: set[str] = set()
     for node in soup.select(item_sel)[:120]:
-        title_node = node.select_one(title_sel) if title_sel else node
         link_node = node.select_one(link_sel) if link_sel else (node if node.name == "a" else node.find("a"))
-        if not title_node or not link_node:
+        if not link_node:
             continue
-        title = _clean_html(title_node.get_text(" ", strip=True))
+        summary_txt = ""
+        if title_sel:
+            title_node = node.select_one(title_sel)
+            if not title_node:
+                continue
+            title = _clean_html(title_node.get_text(" ", strip=True))
+        else:
+            heading = node.find(["h1", "h2", "h3", "h4", "h5"])
+            if heading:
+                title = _clean_html(heading.get_text(" ", strip=True))
+                p_nodes = [_clean_html(p.get_text(" ", strip=True)) for p in node.find_all("p")]
+                summary_txt = " ".join(p for p in p_nodes if p and p != title)
+            else:
+                full_txt = _clean_html(node.get_text(" ", strip=True))
+                title = full_txt
+                summary_txt = full_txt
+        if len(title) > 180:
+            # Trim cleanly on sentence or word boundary instead of truncating mid-word
+            first_sent = re.split(r"(?<=[.!?])\s+", title, maxsplit=1)[0]
+            if min_len <= len(first_sent) <= 180:
+                if not summary_txt:
+                    summary_txt = title
+                title = first_sent
+            else:
+                if not summary_txt:
+                    summary_txt = title
+                title = title[:177].rsplit(" ", 1)[0] + "..."
         href = link_node.get("href", "")
         if not title or len(title) < min_len or not href or href.startswith("#") or href.startswith("javascript:"):
             continue
@@ -317,12 +342,13 @@ def parse_page_watch(raw_bytes: bytes, config: dict[str, Any], base_url: str) ->
             dnode = node.select_one(date_sel)
             if dnode:
                 pub = _parse_date_any(dnode.get_text(" ", strip=True))
+        eff_summary = (summary_txt or title)[:480]
         entries.append(
             ParsedEntry(
-                title=title[:280],
+                title=title,
                 url=full_url,
-                summary=title[:280],
-                raw_text=title,
+                summary=eff_summary,
+                raw_text=f"{title}. {eff_summary}".strip(),
                 published_at=pub or now_utc_iso(),
             )
         )

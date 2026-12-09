@@ -70,17 +70,27 @@ def extract_entities(text: str) -> list[str]:
     return [label for label, pat in ENTITY_PATTERNS if pat.search(text)]
 
 
+def _kw_match(term: str, text_lower: str) -> bool:
+    t = (term or "").strip().lower()
+    if not t:
+        return False
+    # Use word boundaries on alphanumeric edges so 'gold' won't match 'golden' or 'goldfish'
+    prefix = r"\b" if t[0].isalnum() else ""
+    suffix = r"\b" if t[-1].isalnum() else ""
+    return bool(re.search(f"{prefix}{re.escape(t)}{suffix}", text_lower))
+
+
 def match_rule_logic(text: str, match_cfg: dict[str, Any], language: str = "en", entities: list[str] | None = None, event_type: str = "general") -> bool:
     """Evaluate include/exclude, AND/OR/NOT groups, regex, entities, and language against text."""
     tl = text.lower()
     excludes: list[str] = match_cfg.get("exclude", [])
     for ex in excludes:
-        if ex and ex.lower() in tl:
+        if _kw_match(ex, tl):
             return False
 
     not_terms: list[str] = match_cfg.get("not_terms", [])
     for nt in not_terms:
-        if nt and nt.lower() in tl:
+        if _kw_match(nt, tl):
             return False
 
     langs: list[str] = match_cfg.get("languages", [])
@@ -97,12 +107,12 @@ def match_rule_logic(text: str, match_cfg: dict[str, Any], language: str = "en",
 
     and_groups: list[list[str]] = match_cfg.get("and_groups", [])
     for grp in and_groups:
-        if grp and not all(term.lower() in tl for term in grp if term):
+        if grp and not all(_kw_match(term, tl) for term in grp if term):
             return False
 
     includes: list[str] = match_cfg.get("include", [])
     if includes:
-        if any(inc.lower() in tl for inc in includes if inc):
+        if any(_kw_match(inc, tl) for inc in includes if inc):
             return True
         if regex_str:
             return True
@@ -147,7 +157,7 @@ def classify_article(
     for slug, kws in TOPIC_FALLBACK_KEYWORDS.items():
         if slug in matched_topics:
             continue
-        if any(kw in tl for kw in kws):
+        if any(_kw_match(kw, tl) for kw in kws):
             matched_topics.append(slug)
 
     # 3. If still unclassified and source has a focused single-topic scope (e.g. IMD/NTA/ESPN), assign it

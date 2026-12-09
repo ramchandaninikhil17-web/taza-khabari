@@ -150,6 +150,19 @@ class TelegramAdapter:
                     if attempt == 0:
                         await asyncio.sleep(min(retry_after, 30))
                         continue
+                if resp.status_code >= 400:
+                    desc = ""
+                    try:
+                        err_data = resp.json()
+                        desc = str(err_data.get("description") or "")
+                    except Exception:
+                        desc = resp.text[:160]
+                    if desc:
+                        raise httpx.HTTPStatusError(
+                            f"Telegram {resp.status_code}: {desc}",
+                            request=resp.request,
+                            response=resp,
+                        )
                 resp.raise_for_status()
                 return resp.json()
         return {"ok": False}

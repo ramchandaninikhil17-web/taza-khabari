@@ -1392,6 +1392,27 @@ class Repository:
         for r in rows:
             r["explanation"] = _jloads(r["explanation_json"], {})
             r["channels"] = _jloads(r["channels_json"], [])
+            r["deliveries"] = []
+            r["delivery_error"] = ""
+        if rows:
+            ids = [int(r["id"]) for r in rows]
+            placeholders = ",".join("?" for _ in ids)
+            d_rows = self.fetch_all(
+                f"SELECT alert_id, channel, status, last_error FROM alert_deliveries WHERE alert_id IN ({placeholders})",
+                tuple(ids),
+            )
+            by_aid: dict[int, list[dict[str, Any]]] = {}
+            for d in d_rows:
+                by_aid.setdefault(int(d["alert_id"]), []).append(d)
+            for r in rows:
+                ds = by_aid.get(int(r["id"]), [])
+                r["deliveries"] = ds
+                errs = [
+                    f"{d['channel']}: {d['last_error']}"
+                    for d in ds
+                    if d.get("status") in ("failed", "skipped") and d.get("last_error")
+                ]
+                r["delivery_error"] = "; ".join(errs)
         return rows
 
     def get_alert(self, alert_id: int) -> dict[str, Any] | None:

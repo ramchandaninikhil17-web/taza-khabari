@@ -631,9 +631,17 @@ async def admin_dispatch_alert_now(
     if not alert:
         return _redirect(next_url, error=f"Alert #{alert_id} not found.")
     res = await st.telegram.send_alert(alert)
+    st.repo.update_delivery_status(
+        alert_id,
+        "telegram",
+        status=res.status,
+        external_message_id=res.external_id,
+        error=res.error,
+    )
     if res.ok:
         st.repo.mark_alert_status(alert_id, "sent")
         return _redirect(next_url, flash=f"Alert #{alert_id} delivered to Telegram.")
+    st.repo.mark_alert_status(alert_id, "failed")
     return _redirect(next_url, error=f"Telegram delivery failed: {res.error}")
 
 

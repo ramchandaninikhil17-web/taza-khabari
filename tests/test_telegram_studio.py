@@ -217,3 +217,67 @@ async def test_telegram_studio_formatting_and_alert_type_filters(studio_client) 
     )
     assert push_art.status_code == 200
     assert "Pushed story" in push_art.text
+
+
+async def test_page_watch_clean_title_word_boundary_and_delivery_error_visibility(tmp_path: Path) -> None:
+    from taza_khabari.pipeline.classify import classify_article
+    from taza_khabari.sources.parsers import parse_page_watch
+
+    html = b"""
+    <article><a href="/news/q3-gold">
+      <h3>Central bank buying supports gold demand in Q3</h3>
+      <p>The World Gold Council Q3 report reveals strong institutional buying.</p>
+    </a></article>
+    """
+    entries = parse_page_watch(html, {"item_selector": "article a", "min_title_len": 15}, "https://www.gold.org/news")
+    assert len(entries) == 1
+    assert entries[0].title == "Central bank buying supports gold demand in Q3"
+    assert "World Gold Council" in entries[0].summary
+
+    # 'golden' should NOT falsely match 'gold'
+    topics, _, _ = classify_article("New documentary celebrates Serena Williams' golden legacy", "", source_topics=[], rules=[])
+    assert "gold-silver" not in topics
+
+    # Telegram 400 error description is surfaced cleanly and visible in list_alerts + overview
+    cfg = Settings(
+        db_path=tmp_path / "err_vis.db",
+        app_secret="err-secret-1234",
+        admin_username="admin",
+        admin_password="errpassword99",
+        telegram_enabled=True,
+        telegram_bot_token="123:BAD",
+        telegram_chat_id="bad_chat",
+        enable_background_workers=False,
+    )
+    app = create_app(cfg)
+    with TestClient(app) as client:
+        repo = app.state.tk.repo
+
+        def tg_400(_req: httpx.Request) -> httpx.Response:
+            return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "Bad Request: chat not found"})
+
+        app.state.tk.telegram = TelegramAdapter(
+            repo, app.state.tk.engine, app.state.tk.cmd_router, cfg, transport=httpx.MockTransport(tg_400)
+        )
+        app.state.tk.adapters["telegram"] = app.state.tk.telegram
+        aid = repo.create_alert_idempotent(
+            {
+                "dedupe_key": "err_test_1",
+                "topic_slug": "gold-silver",
+                "alert_level": "important",
+                "headline": "Gold alert test",
+                "body_text": "Gold alert test",
+                "channels": ["telegram"],
+                "status": "pending",
+            }
+        )
+        await app.state.tk.dispatcher.flush_pending()
+        alerts = repo.list_alerts(limit=5)
+        assert alerts[0]["id"] == aid
+        assert alerts[0]["status"] == "failed"
+        assert "Bad Request: chat not found" in alerts[0]["delivery_error"]
+
+        client.post("/admin/login", data={"username": "admin", "password": "errpassword99"})
+        ov = client.get("/admin")
+        assert "Bad Request: chat not found" in ov.text
+
