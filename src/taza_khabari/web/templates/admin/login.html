@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme or 'dark' }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign In · Taza Khabari Control Center</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <link rel="stylesheet" href="/static/theme.css" />
+</head>
+<body>
+  <div class="container" style="max-width:440px; padding-top:4rem;">
+    <div class="card">
+      <div class="flex" style="margin-bottom:1rem;">
+        <img src="/static/logo.svg" alt="Taza Khabari Diamond" style="width:42px;height:42px;" />
+        <div>
+          <div style="font-size:1.15rem;font-weight:800;">Taza Khabari</div>
+          <div class="brand-sub">CONTROL CENTER · SACH. SABSE PEHLE.</div>
+        </div>
+      </div>
+      {% if error %}
+      <div class="flash flash-err">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="/admin/login">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" value="{{ username or 'admin' }}" required autofocus />
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required />
+        </div>
+        {% if need_totp %}
+        <div class="field">
+          <label for="totp_code">Authenticator 6-Digit Code</label>
+          <input id="totp_code" name="totp_code" type="text" inputmode="numeric" maxlength="6" required />
+        </div>
+        {% endif %}
+        <button type="submit" class="btn btn-primary" style="width:100%;">Sign In to Control Center</button>
+      </form>
+      <div class="muted" style="margin-top:0.9rem;text-align:center;">
+        <a href="/">← Back to Public Dashboard</a>
+      </div>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tkCyan" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="tkGold" x1="20" y1="12" x2="44" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#081326"/>
+  <polygon points="18,14 46,14 56,26 32,54 8,26" fill="url(#tkCyan)" opacity="0.22" stroke="url(#tkCyan)" stroke-width="2.5" stroke-linejoin="round"/>
+  <polyline points="8,26 56,26" stroke="#38bdf8" stroke-width="2"/>
+  <polyline points="18,14 24,26 32,54 40,26 46,14" stroke="url(#tkGold)" stroke-width="2" fill="none" stroke-linejoin="round"/>
+  <polygon points="24,26 32,14 40,26 32,54" fill="#38bdf8" opacity="0.18"/>
+</svg>

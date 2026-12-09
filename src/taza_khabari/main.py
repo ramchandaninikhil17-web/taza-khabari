@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
+from taza_khabari.admin.routes import router as admin_router
 from taza_khabari.channels.commands import CommandRouter
 from taza_khabari.channels.dispatcher import AlertDispatcher
 from taza_khabari.channels.telegram import TelegramAdapter
@@ -109,6 +113,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Taza Khabari", version="0.1.0", lifespan=lifespan)
     app.state.tk = state
+
+    static_dir = Path(__file__).resolve().parent / "web" / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.include_router(admin_router)
+
+    @app.get("/", include_in_schema=False)
+    def root_redirect() -> RedirectResponse:
+        return RedirectResponse(url="/admin", status_code=302)
 
     @app.get("/health")
     def health() -> dict[str, Any]:

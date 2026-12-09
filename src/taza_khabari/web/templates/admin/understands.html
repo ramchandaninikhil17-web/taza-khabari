@@ -1,0 +1,12 @@
+{% extends "admin/base.html" %}
+{% block title %}Understands Me{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-title">
+    <span>🧠 Understands Me — Personalization &amp; Transparency</span>
+    <span class="badge badge-cyan">{% if ai_enabled %}AI Enabled{% else %}Rule-Based Mode{% endif %}</span>
+  </div>
+  <p class="muted">Setup Interview, Natural-Language Rule Builder, Teach-by-Example, Feedback Learning ("What I learned"), and 7-Day Dry-Run Backtest live here.</p>
+  <p class="muted">Active rules: <strong>{{ rules | length }}</strong> · Learned weight adjustments: <strong>{{ feedback_weights | length }}</strong> · Pending confirmations: <strong>{{ pending | length }}</strong>.</p>
+</div>
+{% endblock %}

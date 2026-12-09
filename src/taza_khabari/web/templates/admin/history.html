@@ -1,0 +1,74 @@
+{% extends "admin/base.html" %}
+{% block title %}Config History, Undo &amp; Audit{% endblock %}
+{% block content %}
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title"><span>📦 Export &amp; Undo Configuration</span></div>
+    <p class="muted">Download your entire taxonomy, rules, sources, and watchers (secrets never exported) or undo recent changes.</p>
+    <div class="flex">
+      <a href="/admin/export/yaml" class="btn btn-primary">Download YAML</a>
+      <a href="/admin/export/json" class="btn">Download JSON</a>
+      <form method="post" action="/admin/undo" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-gold">↩️ Undo Last Change</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>📥 Import YAML or JSON Config</span></div>
+    <form method="post" action="/admin/import">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field"><textarea name="config_text" rows="4" placeholder="Paste exported YAML or JSON config here..." required></textarea></div>
+      <button type="submit" class="btn btn-primary">Import &amp; Apply Snapshot</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-title"><span>🕒 Configuration Versions</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ver</th><th>Summary</th><th>By</th><th>Time</th><th>Rollback</th></tr></thead>
+        <tbody>
+        {% for v in versions %}
+        <tr>
+          <td><strong>v{{ v.version_num }}</strong></td>
+          <td>{{ v.summary }}</td>
+          <td class="muted">{{ v.created_by }}</td>
+          <td class="muted">{{ v.created_at | to_ist }}</td>
+          <td>
+            <form method="post" action="/admin/undo">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="target_version" value="{{ v.version_num }}" />
+              <button type="submit" class="btn btn-sm">Restore</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>🧾 Audit Log</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Actor</th><th>Action</th><th>Entity</th><th>Time</th></tr></thead>
+        <tbody>
+        {% for row in audit_rows %}
+        <tr>
+          <td>{{ row.actor }}</td>
+          <td><code>{{ row.action }}</code></td>
+          <td>{{ row.entity_type }} #{{ row.entity_id }}</td>
+          <td class="muted">{{ row.created_at | to_ist }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

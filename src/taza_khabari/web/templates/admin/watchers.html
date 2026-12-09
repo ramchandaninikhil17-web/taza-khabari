@@ -1,0 +1,113 @@
+{% extends "admin/base.html" %}
+{% block title %}Numeric Watchers{% endblock %}
+{% block content %}
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title"><span>⚡ Add Numeric Trigger</span></div>
+    <form method="post" action="/admin/watchers/trigger/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div>
+          <label>Price Series</label>
+          <select name="series_id">
+            {% for s in series %}<option value="{{ s.id }}">{{ s.name }} ({{ s.unit }})</option>{% endfor %}
+          </select>
+        </div>
+        <div><label>Trigger Name</label><input name="name" type="text" placeholder="e.g. Gold Spot >1% Move" required /></div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Trigger Type</label>
+          <select name="trigger_type">
+            <option value="pct_move_window">% Move within N Minutes</option>
+            <option value="level_cross_above">Level Crossed Above</option>
+            <option value="level_cross_below">Level Crossed Below</option>
+            <option value="new_high">New 24h High</option>
+            <option value="new_low">New 24h Low</option>
+            <option value="open_change_pct">Daily Open-to-Now % Change</option>
+          </select>
+        </div>
+        <div><label>Threshold Value (% or Price)</label><input name="threshold_value" type="number" step="0.01" value="1.0" required /></div>
+      </div>
+      <div class="form-row">
+        <div><label>Window (minutes)</label><input name="window_minutes" type="number" value="60" /></div>
+        <div><label>Cooldown (seconds)</label><input name="cooldown_sec" type="number" value="900" /></div>
+      </div>
+      <div class="field">
+        <label>Channels</label>
+        <div class="flex">
+          <label class="check-row"><input type="checkbox" name="channels" value="telegram" checked /> Telegram</label>
+          <label class="check-row"><input type="checkbox" name="channels" value="whatsapp" /> WhatsApp</label>
+          <label class="check-row"><input type="checkbox" name="channels" value="webpush" /> Web Push</label>
+        </div>
+      </div>
+      <div class="field"><label>Custom Message Template (optional)</label><input name="template" type="text" /></div>
+      <label class="check-row" style="margin-bottom:0.75rem;"><input type="checkbox" name="enabled" value="1" checked /> Enabled</label>
+      <button type="submit" class="btn btn-primary">Save Trigger</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>🔔 Configured Triggers ({{ triggers | length }})</span></div>
+    {% if not triggers %}<p class="muted">No numeric triggers yet.</p>{% else %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Trigger</th><th>Series</th><th>Condition</th><th>Cooldown</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for t in triggers %}
+        <tr>
+          <td><strong>{{ t.name }}</strong><br /><span class="badge {% if t.enabled %}badge-green{% else %}badge-muted{% endif %}">{{ 'ON' if t.enabled else 'OFF' }}</span></td>
+          <td>{{ t.series_name }}</td>
+          <td><code>{{ t.trigger_type }}</code> @ {{ t.threshold_value }} ({{ t.window_minutes }}m)</td>
+          <td>{{ t.cooldown_sec }}s</td>
+          <td>
+            <form method="post" action="/admin/watchers/trigger/{{ t.id }}/delete" style="display:inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title"><span>📊 Tracked Price &amp; Indicator Series</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Series</th><th>Latest Verified Reading</th><th>Label</th><th>Cross-Check Settings</th></tr></thead>
+      <tbody>
+      {% for s in series %}
+      <tr>
+        <td><strong>{{ s.name }}</strong><br /><span class="muted">Providers: {{ s.providers | join(', ') }}</span></td>
+        <td>
+          {% if s.latest %}
+            <strong style="color:var(--gold);">{{ "{:,.2f}".format(s.latest.value) }} {{ s.unit }}</strong>
+            {% if s.latest.verified %}<span class="badge badge-green">✅ Verified</span>{% else %}<span class="badge badge-muted">⚪ Unverified</span>{% endif %}
+            <br /><span class="muted">{{ s.latest.note }}</span>
+          {% else %}
+            <span class="muted">Awaiting first poll</span>
+          {% endif %}
+        </td>
+        <td class="muted">{{ s.label }}</td>
+        <td>
+          <form method="post" action="/admin/watchers/series/{{ s.id }}/update" class="flex">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="number" step="0.05" name="tolerance_pct" value="{{ s.tolerance_pct }}" style="width:75px;" title="Tolerance %" />
+            <input type="number" name="min_providers" value="{{ s.min_providers }}" style="width:65px;" title="Min Providers" />
+            <input type="number" name="poll_interval_sec" value="{{ s.poll_interval_sec }}" style="width:75px;" title="Poll Sec" />
+            <label class="check-row"><input type="checkbox" name="enabled" value="1" {% if s.enabled %}checked{% endif %} /> ON</label>
+            <button type="submit" class="btn btn-sm">Save</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
