@@ -39,6 +39,46 @@ def split_telegram_text(text: str, max_len: int = 4096) -> list[str]:
     return chunks
 
 
+def build_main_menu_keyboard() -> dict[str, Any]:
+    """One-tap main menu inline buttons inside Telegram."""
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📰 Latest News", "callback_data": "menu:latest"},
+                {"text": "🪙 Gold & Silver", "callback_data": "menu:gold"},
+            ],
+            [
+                {"text": "📈 Market Rates", "callback_data": "menu:prices"},
+                {"text": "⚙️ Pick My Topics", "callback_data": "menu:topics"},
+            ],
+            [
+                {"text": "📊 Status", "callback_data": "menu:status"},
+                {"text": "🧭 Setup Interview", "callback_data": "menu:setup"},
+            ],
+        ]
+    }
+
+
+def build_topics_toggle_keyboard(categories: list[dict[str, Any]]) -> dict[str, Any]:
+    """2-column inline topic toggle grid (all callback_data <= 16 bytes)."""
+    rows: list[list[dict[str, str]]] = []
+    cur_row: list[dict[str, str]] = []
+    for c in categories[:16]:
+        mark = "✅" if c["enabled"] else "⚪"
+        cur_row.append(
+            {
+                "text": f"{mark} {c['emoji']} {c['name'][:18]}",
+                "callback_data": f"tog:{c['id']}",
+            }
+        )
+        if len(cur_row) == 2:
+            rows.append(cur_row)
+            cur_row = []
+    if cur_row:
+        rows.append(cur_row)
+    return {"inline_keyboard": rows}
+
+
 def build_alert_keyboard(alert_id: int) -> dict[str, Any]:
     """Build compact inline keyboard keeping all callback_data strictly <= 64 bytes."""
     return {
@@ -224,17 +264,62 @@ class TelegramAdapter:
             pass
 
         reply = self.cmd_router.handle(text, channel="telegram", sender=chat_id)
-        await self.send_text(reply, chat_id=chat_id)
+        low = text.lstrip("/").strip().lower()
+        markup = (
+            build_main_menu_keyboard()
+            if low in ("start", "hi", "hello", "menu", "help", "madad")
+            else None
+        )
+        if low in ("start", "hi", "hello", "menu"):
+            reply = (
+                "💎 Namaste! Welcome to Taza Khabari (Sach. Sabse pehle.)\n"
+                "Tap any button below, tap ⚙️ Pick My Topics to choose your news, or type any question!"
+            )
+        await self.send_text(reply, chat_id=chat_id, reply_markup=markup)
 
     async def _handle_callback(self, cb: dict[str, Any]) -> None:
         cb_id = cb["id"]
         data = cb.get("data", "")
-        chat_id = str(cb.get("message", {}).get("chat", {}).get("id", "") or self._chat_id())
+        msg_obj = cb.get("message", {})
+        chat_id = str(msg_obj.get("chat", {}).get("id", "") or self._chat_id())
+        msg_id = msg_obj.get("message_id")
         notice = "Done"
 
         parts = data.split(":")
         try:
-            if parts[0] == "why" and len(parts) == 2:
+            if parts[0] == "menu" and len(parts) == 2:
+                action = parts[1]
+                if action == "topics":
+                    cats = self.repo.list_categories()
+                    await self.send_text(
+                        "⚙️ Tap any topic below to turn it ✅ ON or ⚪ OFF:",
+                        chat_id=chat_id,
+                        reply_markup=build_topics_toggle_keyboard(cats),
+                    )
+                    notice = "Opened topic picker"
+                elif action in ("latest", "gold", "prices", "status", "setup"):
+                    cmd = "price" if action == "prices" else action
+                    reply = self.cmd_router.handle(cmd, channel="telegram", sender=chat_id)
+                    await self.send_text(reply, chat_id=chat_id)
+                    notice = "Sent"
+            elif parts[0] == "tog" and len(parts) == 2 and parts[1].isdigit():
+                cid = int(parts[1])
+                cat = self.repo.get_category(category_id=cid)
+                if cat:
+                    new_state = not bool(cat["enabled"])
+                    self.repo.toggle_category(cid, new_state, actor="telegram:menu")
+                    cats = self.repo.list_categories()
+                    if msg_id:
+                        await self._api_call(
+                            "editMessageReplyMarkup",
+                            {
+                                "chat_id": chat_id,
+                                "message_id": msg_id,
+                                "reply_markup": build_topics_toggle_keyboard(cats),
+                            },
+                        )
+                    notice = f"{cat['name']}: {'ON ✅' if new_state else 'OFF ⚪'}"
+            elif parts[0] == "why" and len(parts) == 2:
                 reply = self.engine.explain_why(parts[1])
                 await self.send_text(reply, chat_id=chat_id)
                 notice = "Explanation sent"

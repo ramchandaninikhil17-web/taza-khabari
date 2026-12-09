@@ -196,6 +196,43 @@ def customize_page(request: Request):
     )
 
 
+@router.post("/customize/topics-batch")
+def customize_topics_batch(
+    request: Request,
+    csrf_token: str = Form(...),
+    enabled_ids: list[str] = Form([]),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    wanted = {int(x) for x in enabled_ids if x.isdigit()}
+    for c in st.repo.list_categories():
+        should_on = int(c["id"]) in wanted
+        if bool(c["enabled"]) != should_on:
+            st.repo.toggle_category(int(c["id"]), should_on, actor="admin:batch")
+    return _redirect("/admin/customize", flash=f"Saved! {len(wanted)} topic(s) active now.")
+
+
+@router.post("/customize/quick-nl")
+async def customize_quick_nl(
+    request: Request,
+    csrf_token: str = Form(...),
+    sentence: str = Form(...),
+    apply_now: str = Form(""),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    async with httpx.AsyncClient() as client:
+        out = await build_nl_proposal(st.repo, sentence.strip(), ai_cfg=st.engine._ai_cfg(), client=client)
+    if apply_now == "1":
+        msg = apply_pending_confirmation(st.repo, int(out["confirmation_id"]), actor="admin:quick")
+        return _redirect("/admin/customize", flash=f"Saved directly! {msg}")
+    return _redirect("/admin/customize", flash="Review your new rule below and click Confirm & Save.")
+
+
 @router.post("/customize/quick-topic")
 def customize_quick_topic(
     request: Request,
@@ -263,16 +300,28 @@ def customize_message_style(
 
 
 @router.post("/customize/cloud-sync")
-async def customize_cloud_sync(request: Request, csrf_token: str = Form(...)):
+async def customize_cloud_sync(
+    request: Request,
+    csrf_token: str = Form(...),
+    github_token: str = Form(""),
+    github_gist_id: str = Form(""),
+):
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=303)
     st = _state(request)
     verify_csrf(request, csrf_token, st.settings.app_secret)
+    tok = github_token.strip() or str(st.repo.get_setting("github_sync_token", st.settings.github_sync_token) or "")
+    gid = github_gist_id.strip() or str(st.repo.get_setting("github_sync_gist_id", st.settings.github_sync_gist_id) or "")
+    if github_token.strip():
+        st.repo.set_setting("github_sync_token", github_token.strip(), is_secret=True, actor="admin")
     try:
-        res = await push_state_to_gist(st.settings)
+        res = await push_state_to_gist(st.settings, token_override=tok, gist_id_override=gid)
         if res.get("ok"):
-            return _redirect("/admin/customize", flash=f"Synced encrypted state to Cloud Gist ({res['bytes']} chars).")
-        return _redirect("/admin/customize", error="Cloud sync not configured yet (set GITHUB_SYNC_TOKEN and GITHUB_SYNC_GIST_ID).")
+            new_gid = res.get("gist_id", "")
+            if new_gid:
+                st.repo.set_setting("github_sync_gist_id", new_gid, actor="admin")
+            return _redirect("/admin/customize", flash=f"Saved to private Cloud Gist ({new_gid})!")
+        return _redirect("/admin/customize", error="Paste your GitHub Token first to enable automatic Cloud Gist sync.")
     except Exception as exc:
         return _redirect("/admin/customize", error=f"Cloud sync failed: {exc}")
 

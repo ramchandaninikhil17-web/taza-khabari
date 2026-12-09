@@ -1,4 +1,4 @@
-# Synced copy of root render.yaml (see root render.yaml for Render Blueprint deploys)
+# Synced copy of root render.yaml (Render reads root render.yaml on Blueprint deploy)
 services:
   - type: web
     name: taza-khabari
@@ -25,6 +25,6 @@ services:
       - key: TELEGRAM_CHAT_ID
         sync: false
       - key: GITHUB_SYNC_TOKEN
-        sync: false
+        value: ""
       - key: GITHUB_SYNC_GIST_ID
-        sync: false
+        value: ""

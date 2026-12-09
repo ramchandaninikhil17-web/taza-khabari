@@ -38,7 +38,7 @@ class PipelineEngine:
     def __init__(self, repo: Repository, settings: Settings) -> None:
         self.repo = repo
         self.settings = settings
-        self.fetcher = SourceFetcher(settings.user_agent)
+        self.fetcher = SourceFetcher(settings.user_agent, min_host_delay_sec=0.4)
 
     def _ai_cfg(self) -> dict[str, Any]:
         return {
@@ -407,7 +407,7 @@ class PipelineEngine:
         if not due:
             return []
 
-        sem = asyncio.Semaphore(6)
+        sem = asyncio.Semaphore(12)
         async with httpx.AsyncClient() as client:
             async def _run(src: dict[str, Any]) -> dict[str, Any]:
                 async with sem:

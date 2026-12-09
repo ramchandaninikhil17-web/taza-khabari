@@ -1,7 +1,5 @@
 # One-Click Render Free Blueprint (No Credit Card Needed, 750 Free Hours/Month)
-# Pair with:
-# 1) A private GitHub Gist (GITHUB_SYNC_TOKEN + GITHUB_SYNC_GIST_ID) so settings persist across restarts
-# 2) Free 5-minute HTTP ping on /health from cron-job.org or UptimeRobot so it stays awake 24/7
+# Only 3 required fields prompted during setup: ADMIN_PASSWORD, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 services:
   - type: web
     name: taza-khabari
@@ -28,6 +26,6 @@ services:
       - key: TELEGRAM_CHAT_ID
         sync: false
       - key: GITHUB_SYNC_TOKEN
-        sync: false
+        value: ""
       - key: GITHUB_SYNC_GIST_ID
-        sync: false
+        value: ""

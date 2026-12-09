@@ -127,8 +127,6 @@ async def test_cloud_gist_sync_simple_bot_style_and_quick_customizer(tmp_path: P
         db_path=db_src,
         app_secret="sync-secret-key",
         backup_passphrase="sync-backup-pass",
-        github_sync_token="ghp_test_token",
-        github_sync_gist_id="gist123",
         admin_username="admin",
         admin_password="custompass99",
         enable_background_workers=False,
@@ -172,17 +170,70 @@ async def test_cloud_gist_sync_simple_bot_style_and_quick_customizer(tmp_path: P
         assert "very long detailed" not in alert["body_text"]
         assert "Confirmed by: RBI Press Releases" in alert["body_text"]
 
-    # Push encrypted snapshot to mocked GitHub Gist, then restore onto a wiped fresh DB
+        # Test Telegram one-tap menu & inline topic toggle
+        tg_calls: list[tuple[str, dict]] = []
+
+        def tg_menu_handler(req: httpx.Request) -> httpx.Response:
+            payload = json.loads(req.content.decode())
+            tg_calls.append((req.url.path.split("/")[-1], payload))
+            if req.url.path.endswith("/getUpdates"):
+                return httpx.Response(
+                    200,
+                    json={
+                        "ok": True,
+                        "result": [
+                            {"update_id": 501, "message": {"chat": {"id": 777}, "text": "/start"}},
+                            {
+                                "update_id": 502,
+                                "callback_query": {
+                                    "id": "cb_menu",
+                                    "data": "menu:topics",
+                                    "message": {"message_id": 10, "chat": {"id": 777}},
+                                },
+                            },
+                            {
+                                "update_id": 503,
+                                "callback_query": {
+                                    "id": "cb_tog",
+                                    "data": "tog:2",
+                                    "message": {"message_id": 11, "chat": {"id": 777}},
+                                },
+                            },
+                        ],
+                    },
+                )
+            return httpx.Response(200, json={"ok": True, "result": {"message_id": 99}})
+
+        app.state.tk.repo.set_setting("telegram_enabled", True, audit=False)
+        app.state.tk.repo.set_setting("telegram_bot_token", "123:MENU", is_secret=True, audit=False)
+        app.state.tk.repo.set_setting("telegram_chat_id", "777", is_secret=True, audit=False)
+        tg = TelegramAdapter(
+            app.state.tk.repo,
+            app.state.tk.engine,
+            app.state.tk.cmd_router,
+            cfg_src,
+            transport=httpx.MockTransport(tg_menu_handler),
+        )
+        assert await tg.poll_updates_once() == 3
+        methods = [m for m, _ in tg_calls]
+        assert "sendMessage" in methods
+        assert "editMessageReplyMarkup" in methods
+        assert app.state.tk.repo.get_category(category_id=2)["enabled"] == 1
+
+    # Push encrypted snapshot to mocked GitHub Gist (auto-creating Gist when ID omitted), then restore
     gist_store: dict[str, str] = {}
 
     def gist_async_handler(req: httpx.Request) -> httpx.Response:
         assert req.headers.get("Authorization") == "Bearer ghp_test_token"
         payload = json.loads(req.content.decode())
         gist_store[GIST_FILENAME] = payload["files"][GIST_FILENAME]["content"]
-        return httpx.Response(200, json={"id": "gist123"})
+        return httpx.Response(201, json={"id": "auto_gist_999"})
 
-    push_res = await push_state_to_gist(cfg_src, transport=httpx.MockTransport(gist_async_handler))
+    push_res = await push_state_to_gist(
+        cfg_src, token_override="ghp_test_token", gist_id_override="", transport=httpx.MockTransport(gist_async_handler)
+    )
     assert push_res["ok"] is True
+    assert push_res["gist_id"] == "auto_gist_999"
     assert GIST_FILENAME in gist_store
     # Must be encrypted (not plain SQLite)
     assert "ISRO Space" not in gist_store[GIST_FILENAME]

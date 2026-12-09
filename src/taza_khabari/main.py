@@ -156,8 +156,12 @@ class AppState:
                 # Periodic cloud persistence sync every ~10 min if configured
                 last_sync = str(self.repo.get_setting("_last_gist_sync_min") or "")
                 cur_bucket = now_ist.strftime("%Y-%m-%d-%H-") + str(now_ist.minute // 10)
-                if self.settings.github_sync_token and self.settings.github_sync_gist_id and last_sync != cur_bucket:
-                    await push_state_to_gist(self.settings)
+                gh_tok = str(self.repo.get_setting("github_sync_token", self.settings.github_sync_token) or "")
+                gh_gid = str(self.repo.get_setting("github_sync_gist_id", self.settings.github_sync_gist_id) or "")
+                if gh_tok and last_sync != cur_bucket:
+                    sync_res = await push_state_to_gist(self.settings, token_override=gh_tok, gist_id_override=gh_gid)
+                    if sync_res.get("gist_id") and not gh_gid:
+                        self.repo.set_setting("github_sync_gist_id", sync_res["gist_id"], actor="system")
                     self.repo.set_setting("_last_gist_sync_min", cur_bucket, audit=False)
             except asyncio.CancelledError:
                 raise

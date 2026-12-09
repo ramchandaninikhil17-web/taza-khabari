@@ -109,18 +109,21 @@ def pull_state_from_gist_sync(
 async def push_state_to_gist(
     settings: Settings,
     *,
+    token_override: str | None = None,
+    gist_id_override: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
-    """Upload encrypted SQLite snapshot to private GitHub Gist for persistence across restarts."""
-    if not (settings.github_sync_token and settings.github_sync_gist_id):
+    """Upload encrypted SQLite snapshot to private GitHub Gist; auto-creates secret Gist if ID omitted."""
+    token = (token_override if token_override is not None else settings.github_sync_token or "").strip()
+    gist_id = (gist_id_override if gist_id_override is not None else settings.github_sync_gist_id or "").strip()
+    if not token:
         return {"ok": False, "reason": "not_configured"}
     if not settings.db_path.exists():
         return {"ok": False, "reason": "db_missing"}
 
     b64_payload, digest = export_encrypted_db_b64(settings.db_path, _passphrase(settings))
-    url = f"https://api.github.com/gists/{settings.github_sync_gist_id.strip()}"
     headers = {
-        "Authorization": f"Bearer {settings.github_sync_token.strip()}",
+        "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "User-Agent": settings.user_agent,
     }
@@ -129,7 +132,20 @@ async def push_state_to_gist(
         "files": {GIST_FILENAME: {"content": b64_payload}},
     }
     async with httpx.AsyncClient(transport=transport, timeout=25.0) as client:
-        resp = await client.patch(url, headers=headers, json=body)
-        resp.raise_for_status()
-    log.info("cloud_sync_pushed_to_gist", sha_prefix=digest, size_chars=len(b64_payload))
-    return {"ok": True, "digest": digest, "bytes": len(b64_payload)}
+        if not gist_id:
+            create_resp = await client.post(
+                "https://api.github.com/gists",
+                headers=headers,
+                json={"public": False, **body},
+            )
+            create_resp.raise_for_status()
+            gist_id = str(create_resp.json()["id"])
+        else:
+            resp = await client.patch(
+                f"https://api.github.com/gists/{gist_id}",
+                headers=headers,
+                json=body,
+            )
+            resp.raise_for_status()
+    log.info("cloud_sync_pushed_to_gist", gist_id=gist_id, sha_prefix=digest, size_chars=len(b64_payload))
+    return {"ok": True, "gist_id": gist_id, "digest": digest, "bytes": len(b64_payload)}

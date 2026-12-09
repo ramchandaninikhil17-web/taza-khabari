@@ -3,19 +3,19 @@
 {% block content %}
 <div class="card" style="margin-bottom:1rem;border-color:var(--cyan);">
   <div class="card-title">
-    <span>✨ Quick Universal News Customizer</span>
+    <span>✨ Simple News Customizer</span>
     {% if cloud_sync_configured %}
       <span class="badge badge-green">☁️ Cloud Sync Active</span>
     {% else %}
       <span class="badge badge-gold">💾 Local DB Mode</span>
     {% endif %}
   </div>
-  <p class="muted">Pick what news you want, pick a simple bot message style, and connect Telegram. Changes take effect live in seconds.</p>
+  <p class="muted">Just 3 steps: pick your topics, pick simple message style, and connect Telegram. No technical setup required.</p>
 </div>
 
 {% if pending %}
 <div class="card" style="margin-bottom:1rem;border-color:var(--gold);">
-  <div class="card-title"><span>⏳ Confirm Your Plain-English Rule</span></div>
+  <div class="card-title"><span>⏳ Confirm Your New Rule</span></div>
   {% for p in pending %}
   <div style="padding:0.75rem;border:1px solid var(--border);border-radius:8px;margin-bottom:0.65rem;background:var(--bg-elev);">
     <pre style="white-space:pre-wrap;margin:0 0 0.5rem;">{{ p.plain_summary }}</pre>
@@ -38,47 +38,52 @@
 
 <div class="grid grid-2" style="margin-bottom:1rem;">
   <div class="card">
-    <div class="card-title"><span>1️⃣ Turn News Topics ON or OFF</span></div>
-    <div class="grid grid-2" style="margin-bottom:0.85rem;">
-      {% for cat in categories %}
-      <div class="flex between" style="padding:0.45rem 0.6rem;border:1px solid var(--border);border-radius:8px;">
-        <span>{{ cat.emoji }} {{ cat.name }}</span>
-        {% include "admin/_cat_toggle_btn.html" %}
+    <div class="card-title"><span>1️⃣ Tick The News Topics You Want</span></div>
+    <form method="post" action="/admin/customize/topics-batch" style="margin-bottom:0.85rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="grid grid-2" style="margin-bottom:0.85rem;">
+        {% for cat in categories %}
+        <label class="check-row" style="padding:0.45rem 0.6rem;border:1px solid var(--border);border-radius:8px;background:{% if cat.enabled %}var(--cyan-soft){% else %}transparent{% endif %};">
+          <input type="checkbox" name="enabled_ids" value="{{ cat.id }}" {% if cat.enabled %}checked{% endif %} />
+          <span>{{ cat.emoji }} {{ cat.name }}</span>
+        </label>
+        {% endfor %}
       </div>
-      {% endfor %}
-    </div>
+      <button type="submit" class="btn btn-primary">💾 Save My Topics</button>
+    </form>
+
     <hr style="border:0;border-top:1px solid var(--border);margin:0.85rem 0;" />
-    <div class="card-title"><span>➕ Add Your Own Custom Topic</span></div>
+    <div class="card-title"><span>➕ Or Add Your Own Custom Topic</span></div>
     <form method="post" action="/admin/customize/quick-topic">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
-        <div><label>Topic Name</label><input name="name" type="text" placeholder="e.g. Copper Rates or ISRO" required /></div>
+        <div><label>Topic Name</label><input name="name" type="text" placeholder="e.g. ISRO or Copper Rates" required /></div>
         <div><label>Emoji</label><input name="emoji" type="text" value="📰" /></div>
       </div>
       <div class="field"><label>Keywords to Watch (comma-separated)</label><input name="keywords" type="text" placeholder="e.g. isro, rocket, gaganyaan" required /></div>
-      <button type="submit" class="btn btn-primary">Create &amp; Turn ON</button>
+      <button type="submit" class="btn btn-gold">Create &amp; Turn ON</button>
     </form>
   </div>
 
   <div class="card">
-    <div class="card-title"><span>2️⃣ Bot Message Style &amp; Plain-English Filter</span></div>
+    <div class="card-title"><span>2️⃣ Bot Message Style &amp; Plain-English Request</span></div>
     <form method="post" action="/admin/customize/message-style" style="margin-bottom:1rem;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
         <div>
           <label>Bot Message Style</label>
           <select name="bot_message_style">
-            <option value="simple" {% if bot_message_style=='simple' %}selected{% endif %}>Simple (Clean &amp; Short — Recommended)</option>
-            <option value="detailed" {% if bot_message_style=='detailed' %}selected{% endif %}>Detailed (Includes 1–2 line summary)</option>
+            <option value="simple" {% if bot_message_style=='simple' %}selected{% endif %}>Simple (Short &amp; Clean — Recommended)</option>
+            <option value="detailed" {% if bot_message_style=='detailed' %}selected{% endif %}>Detailed (Includes extra summary)</option>
           </select>
         </div>
         <div style="display:flex;align-items:end;">
-          <button type="submit" class="btn btn-gold">Save Message Style</button>
+          <button type="submit" class="btn btn-gold">Save Style</button>
         </div>
       </div>
     </form>
     <div style="padding:0.75rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);margin-bottom:1rem;">
-      <div class="muted" style="margin-bottom:0.3rem;">Preview of Simple Bot Message:</div>
+      <div class="muted" style="margin-bottom:0.3rem;">What your Telegram bot message looks like:</div>
       <pre style="margin:0;white-space:pre-wrap;font-size:0.8rem;">💎 TAZA KHABARI | 🔴 BREAKING | Gold &amp; Silver
 RBI keeps repo rate unchanged at 6.25%
 ✅ Confirmed by: RBI Press Releases
@@ -88,18 +93,21 @@ RBI keeps repo rate unchanged at 6.25%
     </div>
 
     <div class="card-title"><span>💬 Tell Me In Plain Words What You Want</span></div>
-    <form method="post" action="/admin/understands/nl-build">
+    <form method="post" action="/admin/customize/quick-nl">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
-        <textarea name="sentence" rows="3" placeholder="Example: Alert me if gold moves 1% in an hour or RBI changes repo rate. Send budget digest at 8 am. Ignore gossip." required></textarea>
+        <textarea name="sentence" rows="3" placeholder="Example: Tell me immediately if gold moves 1% in an hour or RBI changes repo rate. Ignore gossip." required></textarea>
       </div>
-      <button type="submit" class="btn btn-primary">Build Rules From My Words</button>
+      <label class="check-row" style="margin-bottom:0.65rem;">
+        <input type="checkbox" name="apply_now" value="1" checked /> Save immediately (no extra confirm step)
+      </label>
+      <button type="submit" class="btn btn-primary">Apply My Request</button>
     </form>
   </div>
 </div>
 
 <div class="card">
-  <div class="card-title"><span>3️⃣ Connect Telegram &amp; Cloud Backup</span></div>
+  <div class="card-title"><span>3️⃣ Connect Telegram &amp; Optional Cloud Save</span></div>
   <div id="cust-test-out" style="margin-bottom:0.65rem;"></div>
   <form method="post" action="/admin/settings/channels/save" style="margin-bottom:0.85rem;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -110,19 +118,24 @@ RBI keeps repo rate unchanged at 6.25%
       <div><label>Bot Token (from @BotFather)</label><input name="telegram_bot_token" type="password" placeholder="{% if pub.get('telegram_bot_token', {}).get('configured') %}Saved (encrypted){% else %}Paste Bot Token{% endif %}" /></div>
       <div><label>Your Chat ID (from @userinfobot)</label><input name="telegram_chat_id" type="password" placeholder="{% if pub.get('telegram_chat_id', {}).get('configured') %}Saved (encrypted){% else %}Paste Chat ID{% endif %}" /></div>
     </div>
-    <div class="flex">
-      <button type="submit" class="btn btn-primary">Save Telegram Settings</button>
-    </div>
+    <button type="submit" class="btn btn-primary">Save Telegram Settings</button>
   </form>
-  <div class="flex">
+  <div class="flex" style="margin-bottom:0.85rem;">
     <form hx-post="/admin/settings/channels/telegram/test" hx-target="#cust-test-out" hx-swap="innerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="btn btn-gold">Send Test Message to Telegram</button>
     </form>
-    <form method="post" action="/admin/customize/cloud-sync">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="btn">☁️ Sync Settings Now to Cloud Gist</button>
-    </form>
   </div>
+  <details>
+    <summary class="muted" style="cursor:pointer;">☁️ Optional: Auto-Save Settings to Private GitHub Gist (for free Render restarts)</summary>
+    <form method="post" action="/admin/customize/cloud-sync" style="margin-top:0.6rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><label>GitHub Gist Token (creates a private Gist automatically)</label><input name="github_token" type="password" placeholder="ghp_... (optional)" /></div>
+        <div><label>Existing Gist ID (leave blank to auto-create)</label><input name="github_gist_id" type="text" placeholder="Optional" /></div>
+      </div>
+      <button type="submit" class="btn btn-sm">Save &amp; Sync Now</button>
+    </form>
+  </details>
 </div>
 {% endblock %}
