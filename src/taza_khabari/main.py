@@ -8,18 +8,21 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from taza_khabari.admin.routes import router as admin_router
 from taza_khabari.channels.commands import CommandRouter
 from taza_khabari.channels.dispatcher import AlertDispatcher
+from taza_khabari.channels.email_channel import EmailAdapter
 from taza_khabari.channels.telegram import TelegramAdapter
+from taza_khabari.channels.webpush import WebPushAdapter
+from taza_khabari.channels.whatsapp import WhatsAppAdapter
 from taza_khabari.config import Settings, get_settings, now_utc_iso
 from taza_khabari.db.repository import Repository
 from taza_khabari.logging_setup import configure_logging, get_logger
 from taza_khabari.pipeline.engine import PipelineEngine
 from taza_khabari.sources.catalogue import seed_initial_catalogue
+from taza_khabari.web.routes import router as web_router
 
 log = get_logger("main")
 
@@ -34,7 +37,15 @@ class AppState:
         self.engine = PipelineEngine(self.repo, settings)
         self.cmd_router = CommandRouter(self.repo, self.engine, settings)
         self.telegram = TelegramAdapter(self.repo, self.engine, self.cmd_router, settings)
-        self.adapters: dict[str, Any] = {"telegram": self.telegram}
+        self.whatsapp = WhatsAppAdapter(self.repo, self.cmd_router, settings)
+        self.webpush = WebPushAdapter(self.repo, settings)
+        self.email = EmailAdapter(self.repo, settings)
+        self.adapters: dict[str, Any] = {
+            "telegram": self.telegram,
+            "whatsapp": self.whatsapp,
+            "webpush": self.webpush,
+            "email": self.email,
+        }
         self.dispatcher = AlertDispatcher(self.repo, self.adapters)
         self.sse_queues: list[asyncio.Queue[dict[str, Any]]] = []
         self._tasks: list[asyncio.Task[None]] = []
@@ -117,10 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     static_dir = Path(__file__).resolve().parent / "web" / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(admin_router)
-
-    @app.get("/", include_in_schema=False)
-    def root_redirect() -> RedirectResponse:
-        return RedirectResponse(url="/admin", status_code=302)
+    app.include_router(web_router)
 
     @app.get("/health")
     def health() -> dict[str, Any]:

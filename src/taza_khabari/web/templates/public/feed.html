@@ -1,0 +1,79 @@
+{% extends "public/base.html" %}
+{% block title %}News Feed{% endblock %}
+{% block content %}
+<div class="card" style="margin-bottom:1rem;">
+  <div class="card-title"><span>🔍 Search &amp; Filter Verified News</span></div>
+  <form method="get" action="/feed">
+    <div class="form-row">
+      <div><label>Search (FTS5)</label><input name="q" type="text" value="{{ f_q }}" placeholder="e.g. RBI repo rate gold" /></div>
+      <div>
+        <label>Topic</label>
+        <select name="topic">
+          <option value="">All Topics</option>
+          {% for c in categories %}<option value="{{ c.slug }}" {% if f_topic==c.slug %}selected{% endif %}>{{ c.emoji }} {{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Source Tier</label>
+        <select name="tier">
+          <option value="">All Tiers</option>
+          <option value="1" {% if f_tier=='1' %}selected{% endif %}>Tier 1 (Official)</option>
+          <option value="2" {% if f_tier=='2' %}selected{% endif %}>Tier 2 (Media)</option>
+          <option value="3" {% if f_tier=='3' %}selected{% endif %}>Tier 3 (Discovery)</option>
+        </select>
+      </div>
+      <div>
+        <label>Verification</label>
+        <select name="verification">
+          <option value="">All States</option>
+          <option value="confirmed" {% if f_ver=='confirmed' %}selected{% endif %}>✅ Confirmed</option>
+          <option value="developing" {% if f_ver=='developing' %}selected{% endif %}>🟡 Developing</option>
+          <option value="unverified" {% if f_ver=='unverified' %}selected{% endif %}>⚪ Unverified</option>
+        </select>
+      </div>
+      <div>
+        <label>Timeframe</label>
+        <select name="hours">
+          <option value="6" {% if f_hours==6 %}selected{% endif %}>Last 6h</option>
+          <option value="24" {% if f_hours==24 %}selected{% endif %}>Last 24h</option>
+          <option value="48" {% if f_hours==48 %}selected{% endif %}>Last 48h</option>
+          <option value="168" {% if f_hours==168 %}selected{% endif %}>Last 7d</option>
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Filter Feed</button>
+    <a href="/feed" class="btn">Reset</a>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title"><span>📰 Stories ({{ articles | length }})</span></div>
+  {% if not articles %}
+    <p class="muted">No stories matched these filters.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Verification</th><th>Headline &amp; Summary</th><th>Source</th><th>Score</th><th>Published (IST)</th></tr></thead>
+      <tbody>
+      {% for a in articles %}
+      <tr>
+        <td>
+          {% if a.verification_status=='confirmed' %}<span class="badge badge-green">✅ Confirmed</span>
+          {% elif a.verification_status=='developing' %}<span class="badge badge-gold">🟡 Developing</span>
+          {% else %}<span class="badge badge-muted">⚪ Unverified</span>{% endif %}
+        </td>
+        <td>
+          <a href="{{ a.url }}" target="_blank" rel="noopener"><strong>{{ a.title }}</strong></a>
+          {% if a.summary %}<div class="muted">{{ a.summary[:180] }}</div>{% endif %}
+        </td>
+        <td><span class="badge badge-cyan">T{{ a.source_tier }}</span> {{ a.source_name }}</td>
+        <td>{{ a.importance_score }}</td>
+        <td class="muted">{{ a.published_at | to_ist }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

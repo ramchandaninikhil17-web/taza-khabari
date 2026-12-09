@@ -1,0 +1,30 @@
+{% extends "public/base.html" %}
+{% block title %}Alert History{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-title"><span>🔔 Dispatched &amp; Queued Alert History</span></div>
+  {% if not alerts %}
+    <p class="muted">No alerts dispatched yet.</p>
+  {% else %}
+  <div class="grid">
+    {% for a in alerts %}
+    <div style="border:1px solid var(--border);border-radius:8px;padding:0.8rem;background:var(--bg-elev);">
+      <div class="flex between" style="margin-bottom:0.35rem;">
+        <div>
+          <span class="badge {% if a.alert_level=='breaking' %}badge-red{% else %}badge-cyan{% endif %}">{{ a.alert_level | upper }}</span>
+          <span class="badge badge-gold">{{ a.topic_slug or 'system' }}</span>
+          <span class="badge badge-muted">{{ a.status }}</span>
+        </div>
+        <span class="muted">{{ a.created_at | to_ist }}</span>
+      </div>
+      <pre style="white-space:pre-wrap;margin:0.35rem 0;">{{ a.body_text }}</pre>
+      <details>
+        <summary class="muted" style="cursor:pointer;">Why this alert was sent</summary>
+        <pre class="muted" style="white-space:pre-wrap;">{{ a.explanation }}</pre>
+      </details>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
