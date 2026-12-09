@@ -1,12 +1,175 @@
 {% extends "admin/base.html" %}
 {% block title %}Understands Me{% endblock %}
 {% block content %}
-<div class="card">
-  <div class="card-title">
-    <span>🧠 Understands Me — Personalization &amp; Transparency</span>
-    <span class="badge badge-cyan">{% if ai_enabled %}AI Enabled{% else %}Rule-Based Mode{% endif %}</span>
+{% if pending %}
+<div class="card" style="margin-bottom:1rem;border-color:var(--gold);">
+  <div class="card-title"><span>⏳ Pending Confirmations (Nothing Saved Until You Approve)</span></div>
+  {% for p in pending %}
+  <div style="border:1px solid var(--border);border-radius:8px;padding:0.85rem;margin-bottom:0.75rem;background:var(--bg-elev);">
+    <div class="flex between" style="margin-bottom:0.45rem;">
+      <strong>#{{ p.id }} · {{ p.kind }}</strong>
+      <span class="badge badge-gold">Awaiting Your Confirmation</span>
+    </div>
+    <pre style="white-space:pre-wrap;margin:0 0 0.5rem;">{{ p.plain_summary }}</pre>
+    <details style="margin-bottom:0.6rem;">
+      <summary class="muted" style="cursor:pointer;">Inspect Raw Proposed Rules (JSON)</summary>
+      <pre style="white-space:pre-wrap;max-height:240px;overflow:auto;">{{ p.payload | to_json }}</pre>
+    </details>
+    <div class="flex">
+      <form method="post" action="/admin/understands/confirm/{{ p.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="action" value="confirm" />
+        <button type="submit" class="btn btn-gold">✅ Confirm &amp; Save Rules</button>
+      </form>
+      <form method="post" action="/admin/understands/confirm/{{ p.id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="action" value="reject" />
+        <button type="submit" class="btn btn-danger">Discard</button>
+      </form>
+      <form hx-post="/admin/understands/backtest" hx-target="#backtest-output" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="conf_id" value="{{ p.id }}" />
+        <input type="hidden" name="days" value="7" />
+        <button type="submit" class="btn">🧪 Dry-Run This Proposal (7 Days)</button>
+      </form>
+    </div>
   </div>
-  <p class="muted">Setup Interview, Natural-Language Rule Builder, Teach-by-Example, Feedback Learning ("What I learned"), and 7-Day Dry-Run Backtest live here.</p>
-  <p class="muted">Active rules: <strong>{{ rules | length }}</strong> · Learned weight adjustments: <strong>{{ feedback_weights | length }}</strong> · Pending confirmations: <strong>{{ pending | length }}</strong>.</p>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title">
+      <span>💬 Natural-Language Rule Builder</span>
+      <span class="badge badge-cyan">{% if ai_enabled %}AI + Rule Fallback{% else %}100% Rule-Based{% endif %}</span>
+    </div>
+    <p class="muted">Describe what you want in plain English. Nothing is saved until you review and confirm.</p>
+    <form method="post" action="/admin/understands/nl-build">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field">
+        <textarea name="sentence" rows="3" placeholder="Tell me immediately if RBI changes the repo rate or gold moves more than 1% in an hour; give me a daily 8 am digest of budget news; ignore celebrity gossip." required></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary">Translate into Proposed Rules</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>🎯 Teach by Example</span></div>
+    <p class="muted">Paste any headline or article URL and tell Taza Khabari whether you want more like it or never want this kind.</p>
+    <form method="post" action="/admin/understands/teach">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field">
+        <input name="example_text" type="text" placeholder="e.g. RBI keeps repo rate unchanged at 6.25% or https://..." required />
+      </div>
+      <div class="flex">
+        <button type="submit" name="want_more" value="1" class="btn btn-gold">👍 More News Like This</button>
+        <button type="submit" name="want_more" value="0" class="btn btn-danger">🚫 Never Send This Kind</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title">
+      <span>🧪 7-Day Dry-Run / Backtest</span>
+      <form hx-post="/admin/understands/backtest" hx-target="#backtest-output" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="days" value="7" />
+        <button type="submit" class="btn btn-sm btn-primary">Run 7-Day Dry-Run</button>
+      </form>
+    </div>
+    <p class="muted">See exactly what active rules would have alerted over the last 7 days before saving changes.</p>
+    <div id="backtest-output"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>❓ Why Did / Didn't This Alert?</span></div>
+    <form hx-post="/admin/understands/why" hx-target="#why-output" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><input name="query" type="text" placeholder="Alert ID (e.g. 1), blank for latest, or topic/keyword" /></div>
+        <div><button type="submit" class="btn btn-primary">Explain Decision</button></div>
+      </div>
+    </form>
+    <div id="why-output"></div>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title"><span>🧭 9-Question Setup Interview</span></div>
+    <form method="post" action="/admin/understands/interview">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><label>1. Topics to follow</label><input name="topics" type="text" value="gold, rbi, budget" /></div>
+        <div><label>2. Urgent / BREAKING words</label><input name="urgent" type="text" value="repo rate, import duty" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>3. Max alerts/day</label><input name="daily_cap" type="text" value="25" /></div>
+        <div><label>4. Quiet hours IST</label><input name="quiet_hours" type="text" value="23:00-07:00" /></div>
+        <div><label>5. Language (en/hi/hinglish)</label><input name="language" type="text" value="en" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>6. Gold % move (1h)</label><input name="gold_pct" type="text" value="1.0" /></div>
+        <div><label>7. Trusted sources</label><input name="trusted_sources" type="text" value="RBI, IBJA, Mint" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>8. Ignore completely</label><input name="ignore" type="text" value="celebrity gossip" /></div>
+        <div><label>9. Digest times (IST)</label><input name="digest_times" type="text" value="08:00, 21:00" /></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Build Profile Summary (Preview Before Saving)</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>📚 What I Learned (Transparent &amp; Reversible Feedback)</span></div>
+    {% if not feedback_weights %}
+      <p class="muted">No feedback weights adjusted yet. Click 👍 / 👎 / Mute Source on any Telegram or Dashboard alert.</p>
+    {% else %}
+    <div class="table-wrap" style="margin-bottom:0.75rem;">
+      <table>
+        <thead><tr><th>Dimension</th><th>Key</th><th>Delta</th><th>Reason</th></tr></thead>
+        <tbody>
+        {% for fw in feedback_weights %}
+        <tr>
+          <td>{{ fw.dimension }}</td>
+          <td><code>{{ fw.key }}</code></td>
+          <td><strong style="color:{% if fw.weight_delta >= 0 %}var(--green){% else %}var(--red){% endif %};">{{ "%+.1f" | format(fw.weight_delta) }}</strong></td>
+          <td class="muted">{{ fw.reason }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% if feedback_events %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Event</th><th>Action</th><th>Time</th><th>Undo</th></tr></thead>
+        <tbody>
+        {% for ev in feedback_events %}
+        <tr>
+          <td>#{{ ev.id }} (Alert #{{ ev.alert_id or '-' }})</td>
+          <td><code>{{ ev.action }}</code></td>
+          <td class="muted">{{ ev.created_at | to_ist }}</td>
+          <td>
+            {% if ev.reverted %}
+              <span class="badge badge-muted">Reverted</span>
+            {% else %}
+              <form method="post" action="/admin/understands/feedback/{{ ev.id }}/revert" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button type="submit" class="btn btn-sm btn-gold">Undo</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

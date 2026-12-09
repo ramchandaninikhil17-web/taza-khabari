@@ -25,12 +25,21 @@ from taza_khabari.admin.auth import (
 from taza_khabari.channels.commands import build_digest_text
 from taza_khabari.config import now_utc, to_tz_str
 from taza_khabari.db.crypto import generate_totp_secret, totp_provisioning_uri, verify_totp
+from taza_khabari.rules.backtest import run_backtest
 from taza_khabari.rules.export_import import (
     export_config_json,
     export_config_yaml,
     import_config_text,
     undo_last_change,
 )
+from taza_khabari.rules.feedback import revert_feedback_event
+from taza_khabari.rules.interview import INTERVIEW_QUESTIONS, build_interview_proposal
+from taza_khabari.rules.nl_builder import (
+    apply_pending_confirmation,
+    build_nl_proposal,
+    reject_pending_confirmation,
+)
+from taza_khabari.rules.teach import propose_rule_from_example
 from taza_khabari.sources.parsers import parse_json_api, parse_page_watch, parse_rss_or_atom
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "web" / "templates"
@@ -732,13 +741,17 @@ def digest_preview(request: Request, csrf_token: str = Form(...)):
     return HTMLResponse(f"<pre class='card'>{txt}</pre>")
 
 
-# ---- Understands Me landing (enriched in Phase 3) ----
+# ---- Understands Me (Interview, NL Rule Builder, Teach, Feedback Learning, Dry-Run, Why) ----
 
 @router.get("/understands", response_class=HTMLResponse)
 def understands_page(request: Request):
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=303)
     st = _state(request)
+    pending = st.repo.fetch_all("SELECT * FROM pending_confirmations WHERE status='pending' ORDER BY id DESC")
+    for p in pending:
+        p["payload"] = json.loads(p["payload_json"] or "{}")
+    fb_events = st.repo.fetch_all("SELECT * FROM feedback_events ORDER BY id DESC LIMIT 30")
     return templates.TemplateResponse(
         request,
         "admin/understands.html",
@@ -747,11 +760,125 @@ def understands_page(request: Request):
             "understands",
             rules=st.repo.list_rules(),
             feedback_weights=st.repo.list_feedback_weights(),
-            pending=st.repo.fetch_all("SELECT * FROM pending_confirmations WHERE status='pending' ORDER BY id DESC"),
+            feedback_events=fb_events,
+            pending=pending,
             profile=st.repo.fetch_one("SELECT * FROM user_profile WHERE user_id=1"),
+            interview_questions=INTERVIEW_QUESTIONS,
             ai_enabled=bool(st.repo.get_setting("ai_enabled", False)),
+            backtest=None,
+            why_result="",
         ),
     )
+
+
+@router.post("/understands/nl-build")
+async def understands_nl_build(request: Request, csrf_token: str = Form(...), sentence: str = Form(...)):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    async with httpx.AsyncClient() as client:
+        out = await build_nl_proposal(st.repo, sentence.strip(), ai_cfg=st.engine._ai_cfg(), client=client)
+    return _redirect("/admin/understands", flash=f"Staged proposal #{out['confirmation_id']}. Review and Confirm below before saving.")
+
+
+@router.post("/understands/teach")
+def understands_teach(
+    request: Request,
+    csrf_token: str = Form(...),
+    example_text: str = Form(...),
+    want_more: str = Form("1"),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    out = propose_rule_from_example(st.repo, example_text=example_text, want_more=(want_more == "1"))
+    return _redirect("/admin/understands", flash=f"Staged example proposal #{out['confirmation_id']}. Confirm below to apply.")
+
+
+@router.post("/understands/interview")
+def understands_interview_submit(
+    request: Request,
+    csrf_token: str = Form(...),
+    topics: str = Form("gold"),
+    urgent: str = Form(""),
+    daily_cap: str = Form("25"),
+    quiet_hours: str = Form("none"),
+    language: str = Form("en"),
+    gold_pct: str = Form("1.0"),
+    trusted_sources: str = Form("default"),
+    ignore: str = Form(""),
+    digest_times: str = Form("08:00, 21:00"),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    answers = {
+        "topics": topics,
+        "urgent": urgent,
+        "daily_cap": daily_cap,
+        "quiet_hours": quiet_hours,
+        "language": language,
+        "gold_pct": gold_pct,
+        "trusted_sources": trusted_sources,
+        "ignore": ignore,
+        "digest_times": digest_times,
+    }
+    out = build_interview_proposal(st.repo, answers)
+    return _redirect("/admin/understands", flash=f"Interview summary #{out['confirmation_id']} ready — review and click Confirm below.")
+
+
+@router.post("/understands/confirm/{conf_id}")
+def understands_confirm(request: Request, conf_id: int, csrf_token: str = Form(...), action: str = Form("confirm")):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    if action == "reject":
+        reject_pending_confirmation(st.repo, conf_id)
+        return _redirect("/admin/understands", flash=f"Discarded proposal #{conf_id}.")
+    msg = apply_pending_confirmation(st.repo, conf_id, actor="admin")
+    return _redirect("/admin/understands", flash=msg)
+
+
+@router.post("/understands/feedback/{event_id}/revert")
+def understands_revert_feedback(request: Request, event_id: int, csrf_token: str = Form(...)):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    ok = revert_feedback_event(st.repo, event_id, actor="admin")
+    return _redirect("/admin/understands", flash="Reverted feedback adjustment." if ok else "Already reverted.")
+
+
+@router.post("/understands/backtest", response_class=HTMLResponse)
+def understands_backtest(request: Request, csrf_token: str = Form(...), days: int = Form(7), conf_id: str = Form("")):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    cand_rules = None
+    en_topics = None
+    if conf_id.strip().isdigit():
+        row = st.repo.fetch_one("SELECT payload_json FROM pending_confirmations WHERE id = ?", (int(conf_id),))
+        if row:
+            pl = json.loads(row["payload_json"])
+            cand_rules = st.repo.list_rules() + pl.get("news_rules", [])
+            en_topics = pl.get("enable_topics", [])
+    bt = run_backtest(st.repo, days=days, candidate_rules=cand_rules, enable_topics=en_topics)
+    return templates.TemplateResponse(request, "admin/_backtest_result.html", _ctx(request, "understands", backtest=bt))
+
+
+@router.post("/understands/why", response_class=HTMLResponse)
+def understands_why_htmx(request: Request, csrf_token: str = Form(...), query: str = Form("")):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    ans = st.engine.explain_why(query)
+    return HTMLResponse(f"<pre class='card' style='white-space:pre-wrap;'>{ans}</pre>")
 
 
 # ---- System Settings, Credentials, 2FA ----

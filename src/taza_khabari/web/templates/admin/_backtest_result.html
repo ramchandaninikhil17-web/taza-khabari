@@ -1,0 +1,25 @@
+<div class="card" style="background:var(--bg-elev);">
+  <div class="flex between" style="margin-bottom:0.5rem;">
+    <strong>Checked {{ backtest.total_clusters_checked }} stories (last {{ backtest.days }}d)</strong>
+    <span class="badge badge-cyan">Would Send: {{ backtest.would_send_count }} · Suppressed: {{ backtest.suppressed_count }}</span>
+  </div>
+  {% if backtest.would_send %}
+  <ul style="margin:0 0 0.6rem;padding-left:1.2rem;">
+    {% for it in backtest.would_send[:10] %}
+    <li><span class="badge badge-gold">{{ it.alert_level }}</span> {{ it.headline }} <span class="muted">({{ it.verification }}, score {{ it.score }})</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No historical clusters matched for alerting under these rules.</p>
+  {% endif %}
+  {% if backtest.suppressed %}
+  <details>
+    <summary class="muted" style="cursor:pointer;">Suppressed items ({{ backtest.suppressed_count }})</summary>
+    <ul style="margin:0.4rem 0 0;padding-left:1.2rem;">
+      {% for it in backtest.suppressed[:10] %}
+      <li class="muted">{{ it.headline }} — {{ it.reason }}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>
