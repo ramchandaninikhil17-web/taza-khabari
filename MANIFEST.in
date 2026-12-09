@@ -1,0 +1,2 @@
+recursive-include src/taza_khabari/web/static *
+recursive-include src/taza_khabari/web/templates *

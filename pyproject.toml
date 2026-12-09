@@ -35,8 +35,18 @@ dev = [
 [project.scripts]
 taza-khabari = "taza_khabari.cli:main"
 
+[tool.setuptools]
+include-package-data = true
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+taza_khabari = [
+    "web/static/*",
+    "web/templates/**/*.html",
+    "web/templates/*.html",
+]
 
 [tool.ruff]
 line-length = 120
