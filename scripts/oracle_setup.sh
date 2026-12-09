@@ -1,70 +1,102 @@
 #!/usr/bin/env bash
-# Taza Khabari - One-Command Oracle Cloud Always Free (Ubuntu) Setup Script
+# Taza Khabari - One-Command Setup Script for Oracle Cloud Always Free (Ubuntu 24.04 ARM/x64)
 set -euo pipefail
 
-echo "=== Taza Khabari 24/7 Oracle Cloud Setup ==="
-
-# 1. Install Docker & Compose plugin if missing
-if ! command -v docker >/dev/null 2>&1; then
-  echo "[1/4] Installing Docker..."
-  sudo apt-get update -y
-  sudo apt-get install -y docker.io docker-compose-v2 git
-  sudo systemctl enable --now docker
-  sudo usermod -aG docker "$USER" || true
-else
-  echo "[1/4] Docker already installed."
-fi
-
-# 2. Open Ubuntu firewall ports 80 & 443 (Oracle VCN Security List must also allow 80/443)
-echo "[2/4] Opening ports 80 and 443 in Ubuntu firewall..."
-sudo iptables -C INPUT -m state --state NEW -p tcp --dport 80 -j ACCEPT 2>/dev/null || \
-  sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT || true
-sudo iptables -C INPUT -m state --state NEW -p tcp --dport 443 -j ACCEPT 2>/dev/null || \
-  sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT || true
-if command -v netfilter-persistent >/dev/null 2>&1; then
-  sudo netfilter-persistent save || true
-fi
-
-# 3. Create .env interactively if not already present
-if [ ! -f .env ]; then
-  echo "[3/4] Configuring .env..."
-  read -r -p "Enter your DuckDNS domain (e.g. mytaza.duckdns.org): " TK_DOMAIN
-  read -r -p "Enter your DuckDNS token: " TK_DUCK_TOKEN
-  read -r -p "Enter your email (for free HTTPS SSL certificate): " TK_EMAIL
-  read -r -p "Choose an Admin Web Password (min 8 chars): " TK_ADMIN_PW
-  read -r -p "Enter your Telegram Bot Token (from @BotFather): " TK_TG_TOKEN
-  read -r -p "Enter your Telegram Chat ID (from @userinfobot): " TK_TG_CHAT
-
-  APP_SEC=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
-  BKP_SEC=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
-
-  cp .env.example .env
-  python3 - <<PY
-from pathlib import Path
-txt = Path(".env").read_text()
-replacements = {
-    "APP_BASE_URL=https://your-subdomain.duckdns.org": f"APP_BASE_URL=https://${TK_DOMAIN}",
-    "APP_SECRET=change-me-to-a-long-random-secret-key": f"APP_SECRET=${APP_SEC}",
-    "ADMIN_PASSWORD=change-me-strong-password": f"ADMIN_PASSWORD=${TK_ADMIN_PW}",
-    "BACKUP_PASSPHRASE=change-me-backup-passphrase": f"BACKUP_PASSPHRASE=${BKP_SEC}",
-    "TELEGRAM_ENABLED=false": "TELEGRAM_ENABLED=true",
-    "TELEGRAM_BOT_TOKEN=": f"TELEGRAM_BOT_TOKEN=${TK_TG_TOKEN}",
-    "TELEGRAM_CHAT_ID=": f"TELEGRAM_CHAT_ID=${TK_TG_CHAT}",
-    "DOMAIN=your-subdomain.duckdns.org": f"DOMAIN=${TK_DOMAIN}",
-    "DUCKDNS_TOKEN=": f"DUCKDNS_TOKEN=${TK_DUCK_TOKEN}",
-    "ACME_EMAIL=you@example.com": f"ACME_EMAIL=${TK_EMAIL}",
-}
-for k, v in replacements.items():
-    txt = txt.replace(k, v)
-Path(".env").write_text(txt)
-PY
-else
-  echo "[3/4] Existing .env found, keeping it."
-fi
-
-# 4. Build and launch 24/7 stack
-echo "[4/4] Starting Taza Khabari 24/7 with auto-HTTPS..."
-sudo docker compose up -d --build
+echo "=================================================="
+echo "  💎 Taza Khabari — Oracle Always Free Setup"
+echo "=================================================="
 echo ""
-echo "=== DONE! ==="
-echo "Open https://$(grep '^DOMAIN=' .env | cut -d= -f2)/customize in your browser!"
+
+if [ ! -f "docker-compose.yml" ]; then
+  echo "Please run this script from inside the taza-khabari repository folder."
+  exit 1
+fi
+
+echo "[1/5] Installing Docker, Docker Compose, and firewall tools..."
+sudo apt-get update -y
+sudo apt-get install -y docker.io docker-compose-v2 git curl iptables-persistent
+
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER" || true
+
+echo ""
+echo "[2/5] Opening ports 80 and 443 in Ubuntu firewall..."
+sudo iptables -C INPUT -m state --state NEW -p tcp --dport 80 -j ACCEPT 2>/dev/null || \
+  sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+sudo iptables -C INPUT -m state --state NEW -p tcp --dport 443 -j ACCEPT 2>/dev/null || \
+  sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+sudo netfilter-persistent save || true
+
+echo ""
+echo "[3/5] Let's configure your personal details (plain English, 4 quick questions):"
+read -r -p "1. Your DuckDNS subdomain (e.g. my-taza-khabari.duckdns.org): " DOMAIN_IN
+read -r -p "2. Your DuckDNS Token: " DUCK_TOKEN_IN
+read -r -p "3. Your Email (for free Let's Encrypt HTTPS alerts): " EMAIL_IN
+read -r -s -p "4. Pick an Admin Password (min 8 chars, hidden while typing): " ADMIN_PW_IN
+echo ""
+read -r -p "5. Telegram Bot Token (from @BotFather): " TG_TOKEN_IN
+read -r -p "6. Telegram Chat ID (from @userinfobot): " TG_CHAT_IN
+
+APP_SECRET_GEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+BACKUP_PASS_GEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
+
+echo ""
+echo "[4/5] Writing secure .env configuration..."
+cat > .env <<EOF
+APP_ENV=production
+APP_HOST=0.0.0.0
+APP_PORT=8000
+APP_BASE_URL=https://${DOMAIN_IN}
+APP_TIMEZONE=Asia/Kolkata
+DB_PATH=/app/data/taza_khabari.db
+BACKUP_DIR=/app/backups
+USER_AGENT=TazaKhabariBot/1.0 (+https://github.com/taza-khabari; news-monitor)
+
+APP_SECRET=${APP_SECRET_GEN}
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=${ADMIN_PW_IN}
+ADMIN_PASSWORD_HASH=
+
+TELEGRAM_ENABLED=true
+TELEGRAM_BOT_TOKEN=${TG_TOKEN_IN}
+TELEGRAM_CHAT_ID=${TG_CHAT_IN}
+
+WHATSAPP_ENABLED=false
+WHATSAPP_API_VERSION=v27.0
+AI_ENABLED=false
+EMAIL_ENABLED=false
+
+BACKUP_PASSPHRASE=${BACKUP_PASS_GEN}
+BACKUP_RETENTION_DAYS=14
+
+DOMAIN=${DOMAIN_IN}
+DUCKDNS_TOKEN=${DUCK_TOKEN_IN}
+ACME_EMAIL=${EMAIL_IN}
+EOF
+chmod 600 .env
+
+# Also update DuckDNS IP automatically right now
+PUBLIC_IP=$(curl -s https://api.ipify.org || true)
+if [ -n "${PUBLIC_IP}" ] && [ -n "${DUCK_TOKEN_IN}" ]; then
+  SUB_ONLY="${DOMAIN_IN%%.duckdns.org}"
+  curl -s "https://www.duckdns.org/update?domains=${SUB_ONLY}&token=${DUCK_TOKEN_IN}&ip=${PUBLIC_IP}" || true
+  echo ""
+  echo "Updated DuckDNS (${DOMAIN_IN}) -> ${PUBLIC_IP}"
+fi
+
+echo ""
+echo "[5/5] Building and starting 24/7 containers (App + Auto-HTTPS Caddy)..."
+mkdir -p data backups
+sudo docker compose up -d --build
+
+echo ""
+echo "=================================================="
+echo "  ✅ DONE! Taza Khabari is running 24/7!"
+echo "=================================================="
+echo "  Public Dashboard:  https://${DOMAIN_IN}/"
+echo "  Quick Customize:   https://${DOMAIN_IN}/customize"
+echo "  Admin Login:       username = admin"
+echo "  Telegram Bot:      Open your bot and send /start"
+echo ""
+echo "  Next: Add https://${DOMAIN_IN}/health to uptimerobot.com"
+echo "=================================================="

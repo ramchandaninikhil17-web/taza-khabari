@@ -86,35 +86,25 @@
 1. Sign up at **[cloud.oracle.com](https://www.oracle.com/cloud/free/)** (home region: Mumbai or Hyderabad).
 2. **Prevent Idle VM Reclamation (Important!):**
    - Oracle's official policy allows reclaiming Always Free compute VMs if 95th-percentile CPU, network, and memory stay below **20% for 7 consecutive days**.
-   - **Recommended fix:** Upgrade your Oracle account to **Pay-As-You-Go (PAYG)** inside Billing & Cost Management. Staying strictly inside Always Free limits (**up to 4 Ampere A1 OCPUs, 24 GB RAM, 200 GB block storage total**) still costs **₹0/month**, and PAYG accounts are **exempt from idle VM reclamation**. Set a ₹100 budget alert in Oracle Billing for peace of mind.
+   - **Recommended fix:** Upgrade your Oracle account to **Pay-As-You-Go (PAYG)** inside Billing & Cost Management. Staying strictly inside Always Free limits (**up to 2 Ampere A1 OCPUs, 12 GB RAM, 200 GB block storage, 10 TB/mo outbound transfer**) still costs **₹0/month**, and PAYG accounts are **exempt from idle VM reclamation**. Set a ₹100 budget alert in Oracle Billing for peace of mind.
 3. **Create Your VM:**
    - **Compute → Instances → Create Instance**:
      - Image: **Ubuntu 24.04 Minimal (aarch64)**
-     - Shape: **VM.Standard.A1.Flex (Ampere ARM)** — 1 or 2 OCPUs, 6–12 GB RAM (well inside Always Free).
+     - Shape: **VM.Standard.A1.Flex (Ampere ARM)** — 1 or 2 OCPUs, 6–12 GB RAM (inside Always Free).
      - Download your SSH private key.
-4. **Open Ports 80 & 443:**
+4. **Open Ports 80 & 443 in Oracle Console:**
    - In Oracle Console: **Networking → Virtual Cloud Networks → your VCN → Security Lists → Default Security List → Add Ingress Rules**:
      - Source CIDR `0.0.0.0/0`, TCP Destination Port `80`
      - Source CIDR `0.0.0.0/0`, TCP Destination Port `443`
-   - Inside Ubuntu SSH, also allow Ubuntu firewall:
-     ```bash
-     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-     sudo netfilter-persistent save
-     ```
 5. **Create Free DuckDNS Subdomain:**
-   - Go to **[duckdns.org](https://www.duckdns.org/)**, sign in, claim a subdomain (e.g. `my-taza-khabari`), set its IP to your Oracle VM public IP, and copy your **DuckDNS Token**.
-6. **Deploy with Docker Compose:**
+   - Go to **[duckdns.org](https://www.duckdns.org/)**, sign in, claim a subdomain (e.g. `my-taza-khabari`), and copy your **DuckDNS Token**.
+6. **One-Command Install & Launch on the VM:**
+   SSH into your Oracle VM and run:
    ```bash
-   sudo apt update && sudo apt install -y git docker.io docker-compose-v2
-   sudo usermod -aG docker $USER
-   # Log out and back in, then:
-   git clone <your-repo-url> taza-khabari && cd taza-khabari
-   cp .env.example .env
-   nano .env   # Fill APP_SECRET, ADMIN_PASSWORD, DOMAIN, DUCKDNS_TOKEN, ACME_EMAIL
-   docker compose up -d --build
+   git clone https://github.com/ramchandaninikhil17-web/taza-khabari.git && cd taza-khabari
+   bash scripts/oracle_setup.sh
    ```
-   Caddy automatically fetches a trusted HTTPS certificate using DuckDNS DNS-01!
+   The setup script automatically installs Docker, opens the Ubuntu firewall, updates your DuckDNS IP, creates secure secrets, and starts Caddy auto-HTTPS + Taza Khabari 24/7!
 
 ### Everyday Operations
 - **View logs:** `docker compose logs -f app`
