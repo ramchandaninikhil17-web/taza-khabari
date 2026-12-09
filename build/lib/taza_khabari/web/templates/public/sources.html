@@ -1,0 +1,30 @@
+{% extends "public/base.html" %}
+{% block title %}Source Health{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="card-title"><span>🩺 Source Health &amp; Tier Registry ({{ sources | length }})</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Source</th><th>Tier</th><th>Weight</th><th>Kind</th><th>Health</th><th>Latency</th><th>24h Items</th></tr></thead>
+      <tbody>
+      {% for s in sources %}
+      <tr>
+        <td><a href="{{ s.url }}" target="_blank" rel="noopener"><strong>{{ s.name }}</strong></a></td>
+        <td><span class="badge {% if s.tier==1 %}badge-gold{% elif s.tier==2 %}badge-cyan{% else %}badge-muted{% endif %}">Tier {{ s.tier }}</span></td>
+        <td>{{ s.trust_weight }}</td>
+        <td>{{ s.kind }}</td>
+        <td>
+          {% if not s.enabled %}<span class="badge badge-muted">Disabled</span>
+          {% elif s.last_error %}<span class="badge badge-red">Error</span> <span class="muted">{{ s.last_error[:50] }}</span>
+          {% elif s.last_success_at %}<span class="badge badge-green">Healthy</span>
+          {% else %}<span class="badge badge-cyan">Ready</span>{% endif %}
+        </td>
+        <td class="muted">{{ s.latency_ms or '-' }} ms</td>
+        <td>{{ s.items_last_24h }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

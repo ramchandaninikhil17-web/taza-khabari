@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme or 'dark' }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0c1a30" />
+  <title>{% block title %}Dashboard{% endblock %} · Taza Khabari</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/static/theme.css" />
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <img src="/static/logo.svg" alt="Taza Khabari" />
+        <div>
+          <span>Taza Khabari</span>
+          <span class="brand-sub">SACH. SABSE PEHLE.</span>
+        </div>
+      </a>
+      <button type="button" class="nav-toggle" onclick="toggleTkNav()">☰ Menu</button>
+      <nav id="tk-nav-links" class="nav-links">
+        <a class="nav-link {% if active_tab=='home' %}active{% endif %}" href="/">Home</a>
+        <a class="nav-link {% if active_tab=='feed' %}active{% endif %}" href="/feed">News Feed</a>
+        <a class="nav-link {% if active_tab=='alerts' %}active{% endif %}" href="/alerts">Alerts</a>
+        <a class="nav-link {% if active_tab=='sources' %}active{% endif %}" href="/sources">Sources</a>
+        <a class="nav-link {% if active_tab=='methodology' %}active{% endif %}" href="/methodology">Methodology</a>
+        <a class="nav-link" href="/admin/customize">✨ Customize News</a>
+        <a class="nav-link" href="/admin">Control Center ⚙</a>
+        <button type="button" class="btn btn-sm" onclick="toggleTkTheme()" title="Toggle Light/Dark">🌓</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

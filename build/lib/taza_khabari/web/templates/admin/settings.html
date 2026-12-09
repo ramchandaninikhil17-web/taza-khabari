@@ -1,0 +1,152 @@
+{% extends "admin/base.html" %}
+{% block title %}System Settings &amp; Channels{% endblock %}
+{% block content %}
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title"><span>⚙️ Core System &amp; Accuracy Settings</span></div>
+    <form method="post" action="/admin/settings/system/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><label>Timezone</label><input name="timezone" type="text" value="{{ pub.get('timezone', 'Asia/Kolkata') }}" /></div>
+        <div>
+          <label>Default Language</label>
+          <select name="language">
+            <option value="en" {% if pub.get('language')=='en' %}selected{% endif %}>English</option>
+            <option value="hi" {% if pub.get('language')=='hi' %}selected{% endif %}>Hindi</option>
+            <option value="hinglish" {% if pub.get('language')=='hinglish' %}selected{% endif %}>Hinglish</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div><label>Dedupe Window (hours)</label><input name="dedupe_window_hours" type="number" value="{{ pub.get('dedupe_window_hours', 24) }}" /></div>
+        <div><label>Tier-2 Confirmations Needed</label><input name="tier2_confirmations_required" type="number" value="{{ pub.get('tier2_confirmations_required', 2) }}" /></div>
+        <div><label>Price Tolerance %</label><input name="price_tolerance_pct" type="number" step="0.05" value="{{ pub.get('price_tolerance_pct', 0.3) }}" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>Retention (days)</label><input name="retention_days" type="number" value="{{ pub.get('retention_days', 30) }}" /></div>
+        <div><label>Backup Time (IST)</label><input name="backup_schedule_ist" type="text" value="{{ pub.get('backup_schedule_ist', '02:30') }}" /></div>
+        <div>
+          <label>Public Dashboard</label>
+          <select name="public_dashboard_mode">
+            <option value="public" {% if pub.get('public_dashboard_mode','public')=='public' %}selected{% endif %}>Public (Read-only)</option>
+            <option value="password" {% if pub.get('public_dashboard_mode')=='password' %}selected{% endif %}>Admin Login Required</option>
+            <option value="off" {% if pub.get('public_dashboard_mode')=='off' %}selected{% endif %}>Switched Off</option>
+          </select>
+        </div>
+        <div>
+          <label>Theme</label>
+          <select name="theme">
+            <option value="dark" {% if pub.get('theme','dark')=='dark' %}selected{% endif %}>Deep Navy Dark</option>
+            <option value="light" {% if pub.get('theme')=='light' %}selected{% endif %}>Light</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="check-row"><input type="checkbox" name="ai_enabled" value="1" {% if pub.get('ai_enabled') %}checked{% endif %} /> Enable Optional AI Helper (works 100% when OFF)</label>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>AI Provider</label>
+          <select name="ai_provider">
+            <option value="gemini" {% if pub.get('ai_provider','gemini')=='gemini' %}selected{% endif %}>Gemini Free API</option>
+            <option value="ollama" {% if pub.get('ai_provider')=='ollama' %}selected{% endif %}>Local Ollama</option>
+          </select>
+        </div>
+        <div><label>Gemini Model ID</label><input name="gemini_model" type="text" value="{{ pub.get('gemini_model', 'gemini-2.5-flash') }}" /></div>
+        <div><label>Gemini API Key (leave blank to keep)</label><input name="gemini_api_key" type="password" placeholder="{% if pub.get('gemini_api_key', {}).get('configured') %}Configured (encrypted){% else %}Not set{% endif %}" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>Ollama Base URL</label><input name="ollama_base_url" type="text" value="{{ pub.get('ollama_base_url', 'http://localhost:11434') }}" /></div>
+        <div><label>Ollama Model</label><input name="ollama_model" type="text" value="{{ pub.get('ollama_model', 'llama3.2:3b') }}" /></div>
+      </div>
+      <div class="field"><label>Scoring Weights JSON</label><textarea name="scoring_weights_json" rows="2">{{ pub.get('scoring_weights', {}) | to_json }}</textarea></div>
+      <div class="field"><label>Alert Thresholds JSON</label><textarea name="alert_thresholds_json" rows="2">{{ pub.get('alert_thresholds', {}) | to_json }}</textarea></div>
+      <button type="submit" class="btn btn-primary">Save System Settings</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>🔐 Channel Credentials (Encrypted at Rest)</span></div>
+    <div id="channel-test-output" style="margin-bottom:0.75rem;"></div>
+    <form method="post" action="/admin/settings/channels/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="telegram_enabled" value="1" {% if telegram_enabled %}checked{% endif %} /> Enable Telegram</label>
+      <div class="form-row">
+        <div><label>Telegram Bot Token (blank keeps existing)</label><input name="telegram_bot_token" type="password" placeholder="{% if pub.get('telegram_bot_token', {}).get('configured') %}Encrypted in DB{% else %}Not set{% endif %}" /></div>
+        <div><label>Telegram Chat ID</label><input name="telegram_chat_id" type="password" placeholder="{% if pub.get('telegram_chat_id', {}).get('configured') %}Encrypted in DB{% else %}Not set{% endif %}" /></div>
+      </div>
+
+      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="whatsapp_enabled" value="1" {% if whatsapp_enabled %}checked{% endif %} /> Enable WhatsApp (Official Meta Cloud API only)</label>
+      <div class="form-row">
+        <div><label>Graph API Version</label><input name="whatsapp_api_version" type="text" value="{{ pub.get('whatsapp_api_version', 'v27.0') }}" /></div>
+        <div><label>Phone Number ID</label><input name="whatsapp_phone_number_id" type="text" value="{{ pub.get('whatsapp_phone_number_id', '') }}" /></div>
+        <div><label>Business Account ID</label><input name="whatsapp_business_account_id" type="text" value="{{ pub.get('whatsapp_business_account_id', '') }}" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>Access Token</label><input name="whatsapp_access_token" type="password" placeholder="Blank keeps existing" /></div>
+        <div><label>App Secret</label><input name="whatsapp_app_secret" type="password" placeholder="Blank keeps existing" /></div>
+        <div><label>Verify Token</label><input name="whatsapp_verify_token" type="password" placeholder="Blank keeps existing" /></div>
+        <div><label>Recipient Phone (e.g. 9198...)</label><input name="whatsapp_recipient_phone" type="text" value="{{ pub.get('whatsapp_recipient_phone', '') }}" /></div>
+      </div>
+
+      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="email_enabled" value="1" {% if email_enabled %}checked{% endif %} /> Enable Optional Email (SMTP)</label>
+      <div class="form-row">
+        <div><label>SMTP Host</label><input name="smtp_host" type="text" value="{{ pub.get('smtp_host', '') }}" /></div>
+        <div><label>SMTP Port</label><input name="smtp_port" type="number" value="{{ pub.get('smtp_port', 587) }}" /></div>
+        <div><label>SMTP Username</label><input name="smtp_username" type="text" value="{{ pub.get('smtp_username', '') }}" /></div>
+        <div><label>SMTP Password</label><input name="smtp_password" type="password" placeholder="Blank keeps existing" /></div>
+      </div>
+      <div class="form-row">
+        <div><label>From Email</label><input name="smtp_from" type="text" value="{{ pub.get('smtp_from', '') }}" /></div>
+        <div><label>To Email</label><input name="smtp_to" type="text" value="{{ pub.get('smtp_to', '') }}" /></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Save Encrypted Credentials</button>
+    </form>
+
+    <div class="flex" style="margin-top:0.85rem;">
+      {% for ch in ['telegram', 'whatsapp', 'webpush', 'email'] %}
+      <form hx-post="/admin/settings/channels/{{ ch }}/test" hx-target="#channel-test-output" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-sm btn-gold">Test {{ ch | title }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-title"><span>🔑 Change Admin Password</span></div>
+    <form method="post" action="/admin/settings/security/password">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field"><label>New Password (min 8 chars)</label><input name="new_password" type="password" minlength="8" required /></div>
+      <button type="submit" class="btn btn-primary">Update Password</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>📱 Optional TOTP 2FA</span></div>
+    {% if user.totp_enabled %}
+      <p class="badge badge-green">2FA Enabled</p>
+      <form method="post" action="/admin/settings/security/totp/disable" style="margin-top:0.5rem;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-danger">Disable 2FA</button>
+      </form>
+    {% elif totp_pending %}
+      <p class="muted">Secret: <code>{{ totp_pending }}</code><br />URI: <code style="word-break:break-all;">{{ totp_uri }}</code></p>
+      <form method="post" action="/admin/settings/security/totp/confirm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="field"><label>Enter 6-Digit Code to Activate</label><input name="code" type="text" maxlength="6" required /></div>
+        <button type="submit" class="btn btn-gold">Confirm &amp; Enable 2FA</button>
+      </form>
+    {% else %}
+      <p class="muted">Add an extra 6-digit authenticator code on login.</p>
+      <form method="post" action="/admin/settings/security/totp/start">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-primary">Set Up TOTP 2FA</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,172 @@
+{% extends "admin/base.html" %}
+{% block title %}Topic Rules{% endblock %}
+{% block content %}
+<div class="card" style="margin-bottom:1rem;">
+  <div class="card-title"><span>{% if edit_rule %}✏️ Edit Rule #{{ edit_rule.id }}{% else %}➕ Create / Edit Topic Rule{% endif %}</span></div>
+  {% set m = edit_rule.match if edit_rule else {} %}
+  {% set imp = edit_rule.importance if edit_rule else {} %}
+  {% set d = edit_rule.delivery if edit_rule else {} %}
+  {% set sch = edit_rule.schedule if edit_rule else {} %}
+  <form method="post" action="/admin/rules/save">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="rule_id" value="{{ edit_rule.id if edit_rule else '' }}" />
+
+    <div class="form-row">
+      <div><label>Rule Name</label><input name="name" type="text" value="{{ edit_rule.name if edit_rule else '' }}" required /></div>
+      <div>
+        <label>Topic</label>
+        <select name="topic_slug">
+          {% for c in categories %}
+          <option value="{{ c.slug }}" {% if edit_rule and edit_rule.topic_slug==c.slug %}selected{% endif %}>{{ c.emoji }} {{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+        <label class="check-row"><input type="checkbox" name="enabled" value="1" {% if not edit_rule or edit_rule.enabled %}checked{% endif %} /> Rule Enabled</label>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div><label>Include Keywords (comma-separated)</label><input name="include_kw" type="text" value="{{ (m.get('include') or []) | join(', ') }}" /></div>
+      <div><label>Exclude Keywords (comma-separated)</label><input name="exclude_kw" type="text" value="{{ (m.get('exclude') or []) | join(', ') }}" /></div>
+      <div><label>AND Group (all must match, comma-separated)</label><input name="and_group" type="text" value="{{ (m.get('and_groups')[0] if m.get('and_groups') else []) | join(', ') }}" /></div>
+    </div>
+
+    <div class="form-row">
+      <div><label>NOT Terms</label><input name="not_terms" type="text" value="{{ (m.get('not_terms') or []) | join(', ') }}" /></div>
+      <div><label>Regex (optional)</label><input name="regex" type="text" value="{{ m.get('regex', '') }}" /></div>
+      <div><label>Entities (e.g. RBI, SEBI, IBJA)</label><input name="entities" type="text" value="{{ (m.get('entities') or []) | join(', ') }}" /></div>
+      <div><label>Event Types</label><input name="event_types" type="text" value="{{ (m.get('event_types') or []) | join(', ') }}" /></div>
+    </div>
+
+    <div class="form-row">
+      <div><label>Allow Sources (names/domains)</label><input name="allow_sources" type="text" value="{{ (m.get('allow_sources') or []) | join(', ') }}" /></div>
+      <div><label>Block Sources</label><input name="block_sources" type="text" value="{{ (m.get('block_sources') or []) | join(', ') }}" /></div>
+      <div>
+        <label>Min Source Tier</label>
+        <select name="min_tier">
+          <option value="1" {% if m.get('min_tier')==1 %}selected{% endif %}>Tier 1 Only (Official)</option>
+          <option value="2" {% if m.get('min_tier', 2)==2 %}selected{% endif %}>Tier 1 or Tier 2</option>
+        </select>
+      </div>
+      <div><label>Min Confirmations</label><input name="min_confirmations" type="number" value="{{ m.get('min_confirmations', 1) }}" min="1" max="5" /></div>
+    </div>
+
+    <div class="form-row">
+      <div><label>Languages (en, hi, hinglish)</label><input name="languages" type="text" value="{{ (m.get('languages') or ['en','hi','hinglish']) | join(', ') }}" /></div>
+      <div><label>Region</label><input name="region" type="text" value="{{ m.get('region', 'all') }}" /></div>
+      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+        <label class="check-row"><input type="checkbox" name="allow_developing" value="1" {% if m.get('allow_developing') %}checked{% endif %} /> Allow Developing (single Tier-2)</label>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div><label>Keyword Weights JSON</label><input name="keyword_weights_json" type="text" value='{{ (imp.get("keyword_weights") or {}) | tojson }}' /></div>
+      <div><label>Event Weights JSON</label><input name="event_weights_json" type="text" value='{{ (imp.get("event_weights") or {}) | tojson }}' /></div>
+      <div>
+        <label>Manual Override</label>
+        <select name="override">
+          <option value="none" {% if imp.get('override','none')=='none' %}selected{% endif %}>Normal Scoring</option>
+          <option value="always_breaking" {% if imp.get('override')=='always_breaking' %}selected{% endif %}>Always BREAKING</option>
+          <option value="never_alert" {% if imp.get('override')=='never_alert' %}selected{% endif %}>Never Alert</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div>
+        <label>Delivery Channels</label>
+        <div class="flex">
+          {% set chs = d.get('channels', ['telegram']) %}
+          <label class="check-row"><input type="checkbox" name="channels" value="telegram" {% if 'telegram' in chs %}checked{% endif %} /> Telegram</label>
+          <label class="check-row"><input type="checkbox" name="channels" value="whatsapp" {% if 'whatsapp' in chs %}checked{% endif %} /> WhatsApp</label>
+          <label class="check-row"><input type="checkbox" name="channels" value="webpush" {% if 'webpush' in chs %}checked{% endif %} /> Web Push</label>
+          <label class="check-row"><input type="checkbox" name="channels" value="email" {% if 'email' in chs %}checked{% endif %} /> Email</label>
+        </div>
+      </div>
+      <div>
+        <label>Delivery Mode</label>
+        <select name="mode">
+          <option value="instant" {% if d.get('mode','instant')=='instant' %}selected{% endif %}>Instant</option>
+          <option value="digest" {% if d.get('mode')=='digest' %}selected{% endif %}>Scheduled Digest</option>
+        </select>
+      </div>
+      <div><label>Cooldown (sec)</label><input name="cooldown_sec" type="number" value="{{ d.get('cooldown_sec', 300) }}" /></div>
+      <div><label>Daily Cap</label><input name="daily_cap" type="number" value="{{ d.get('daily_cap', 20) }}" /></div>
+    </div>
+
+    <div class="form-row">
+      <div>
+        <label>Summary Format</label>
+        <select name="format_mode">
+          <option value="headline" {% if d.get('format')=='headline' %}selected{% endif %}>Headline Only</option>
+          <option value="short" {% if d.get('format','short')=='short' %}selected{% endif %}>Short Summary</option>
+          <option value="full" {% if d.get('format')=='full' %}selected{% endif %}>Full Summary</option>
+        </select>
+      </div>
+      <div>
+        <label>Alert Language</label>
+        <select name="delivery_language">
+          <option value="en" {% if d.get('language','en')=='en' %}selected{% endif %}>English</option>
+          <option value="hi" {% if d.get('language')=='hi' %}selected{% endif %}>Hindi</option>
+          <option value="hinglish" {% if d.get('language')=='hinglish' %}selected{% endif %}>Hinglish</option>
+        </select>
+      </div>
+      <div>
+        <label>Emoji Style</label>
+        <select name="emoji_style">
+          <option value="standard" {% if d.get('emoji_style','standard')=='standard' %}selected{% endif %}>Standard</option>
+          <option value="minimal" {% if d.get('emoji_style')=='minimal' %}selected{% endif %}>Minimal</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+        <label class="check-row"><input type="checkbox" name="show_score_tier" value="1" {% if d.get('show_score_tier', True) %}checked{% endif %} /> Show Score &amp; Tier</label>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div><label>Quiet Start (IST HH:MM)</label><input name="quiet_start" type="text" placeholder="23:00" value="{{ sch.get('quiet_start', '') }}" /></div>
+      <div><label>Quiet End (IST HH:MM)</label><input name="quiet_end" type="text" placeholder="07:00" value="{{ sch.get('quiet_end', '') }}" /></div>
+      <div><label>Quiet Days (mon,tue...)</label><input name="quiet_days" type="text" value="{{ (sch.get('quiet_days') or []) | join(', ') }}" /></div>
+      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+        <label class="check-row"><input type="checkbox" name="breaking_bypasses_quiet" value="1" {% if sch.get('breaking_bypasses_quiet', True) %}checked{% endif %} /> BREAKING bypasses quiet hours</label>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save Rule</button>
+    {% if edit_rule %}<a href="/admin/rules" class="btn">Cancel Edit</a>{% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title"><span>📜 Configured Rules ({{ rules | length }})</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Topic</th><th>Keywords</th><th>Delivery</th><th>Snooze</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for r in rules %}
+      <tr>
+        <td><strong>{{ r.name }}</strong><br /><span class="badge {% if r.enabled %}badge-green{% else %}badge-muted{% endif %}">{{ 'ON' if r.enabled else 'OFF' }}</span></td>
+        <td><code>{{ r.topic_slug }}</code></td>
+        <td class="muted">{{ (r.match.get('include') or [])[:6] | join(', ') }}</td>
+        <td class="muted">{{ r.delivery.get('mode', 'instant') }} · {{ (r.delivery.get('channels') or []) | join(', ') }}</td>
+        <td class="muted">{{ r.snoozed_until | to_ist if r.snoozed_until else 'Active' }}</td>
+        <td class="flex">
+          <a href="/admin/rules?edit_id={{ r.id }}" class="btn btn-sm">Edit</a>
+          <form method="post" action="/admin/rules/{{ r.id }}/snooze" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="hours" value="{{ 0 if r.snoozed_until else 1 }}" />
+            <button type="submit" class="btn btn-sm">{{ 'Unsnooze' if r.snoozed_until else 'Snooze 1h' }}</button>
+          </form>
+          <form method="post" action="/admin/rules/{{ r.id }}/delete" style="display:inline;" onsubmit="return confirm('Delete rule?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

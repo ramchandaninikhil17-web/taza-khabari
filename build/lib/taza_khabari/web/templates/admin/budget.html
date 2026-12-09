@@ -1,0 +1,100 @@
+{% extends "admin/base.html" %}
+{% block title %}Budget &amp; Digests{% endblock %}
+{% block content %}
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="card-title"><span>🛡️ Alert Budget &amp; Fatigue Control</span></div>
+    <p class="muted">Used: <strong>{{ alerts_1h }}/{{ max_alerts_per_hour }}</strong> last hour · <strong>{{ alerts_24h }}/{{ max_alerts_per_day }}</strong> last 24h. Overflow goes to next digest (BREAKING bypasses).</p>
+    <form method="post" action="/admin/budget/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><label>Max Alerts / Hour</label><input name="max_alerts_per_hour" type="number" value="{{ max_alerts_per_hour }}" /></div>
+        <div><label>Max Alerts / Day</label><input name="max_alerts_per_day" type="number" value="{{ max_alerts_per_day }}" /></div>
+      </div>
+      <button type="submit" class="btn btn-primary">Save Budget</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>🔕 Global Mute / Snooze</span></div>
+    <p class="muted">Current Mute: <strong>{{ global_mute_until | to_ist if global_mute_until else 'Active (Unmuted)' }}</strong></p>
+    <div class="flex">
+      {% for hrs in [1, 4, 12, 24] %}
+      <form method="post" action="/admin/budget/mute">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="hours" value="{{ hrs }}" />
+        <button type="submit" class="btn">Mute {{ hrs }}h</button>
+      </form>
+      {% endfor %}
+      <form method="post" action="/admin/budget/mute">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="hours" value="0" />
+        <button type="submit" class="btn btn-gold">Clear Mute</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-title"><span>⏰ Add Scheduled Digest</span></div>
+    <form method="post" action="/admin/budget/digest/save">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="form-row">
+        <div><label>Name</label><input name="name" type="text" placeholder="Midday Budget Digest" required /></div>
+        <div><label>Time (IST HH:MM)</label><input name="time_ist" type="text" value="13:00" required /></div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Topic (blank = global)</label>
+          <select name="topic_slug">
+            <option value="">All Active Topics</option>
+            {% for c in categories %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Channels</label>
+          <div class="flex">
+            <label class="check-row"><input type="checkbox" name="channels" value="telegram" checked /> Telegram</label>
+            <label class="check-row"><input type="checkbox" name="channels" value="whatsapp" /> WhatsApp</label>
+            <label class="check-row"><input type="checkbox" name="channels" value="email" /> Email</label>
+          </div>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Add Digest</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>📅 Active Digests</span>
+      <form hx-post="/admin/budget/digest/preview" hx-target="#digest-pv" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-sm btn-gold">Preview Digest</button>
+      </form>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Time IST</th><th>Scope</th><th>Last Run</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for d in digests %}
+        <tr>
+          <td>{{ d.name }}</td>
+          <td>{{ d.time_ist }}</td>
+          <td>{{ d.topic_slug or 'Global' }}</td>
+          <td class="muted">{{ d.last_run_date or 'Never' }}</td>
+          <td>
+            <form method="post" action="/admin/budget/digest/{{ d.id }}/delete">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="digest-pv" style="margin-top:0.75rem;"></div>
+  </div>
+</div>
+{% endblock %}

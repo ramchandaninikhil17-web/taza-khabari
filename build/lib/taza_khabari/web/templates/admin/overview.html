@@ -1,0 +1,98 @@
+{% extends "admin/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="grid grid-4" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="muted">Active Topics</div>
+    <div class="price-val">{{ categories | selectattr("enabled") | list | length }} / {{ categories | length }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">Healthy Sources</div>
+    <div class="price-val" style="color:var(--cyan);">{{ healthy_sources }} / {{ sources | length }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">Alerts Sent (24h)</div>
+    <div class="price-val" style="color:var(--green);">{{ alerts_24h }}</div>
+  </div>
+  <div class="card">
+    <div class="muted">AI Helper Mode</div>
+    <div style="font-size:1.25rem;font-weight:700;margin-top:0.25rem;">
+      {% if ai_enabled %}<span class="badge badge-cyan">AI ON</span>{% else %}<span class="badge badge-gold">Rules Only (100% Independent)</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-title">
+      <span>🧪 Live Preview (Test Any Headline Before Saving)</span>
+    </div>
+    <form hx-post="/admin/preview" hx-target="#preview-output" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field">
+        <label for="pv-headline">Headline</label>
+        <input id="pv-headline" name="headline" type="text" placeholder="e.g. RBI keeps repo rate unchanged at 6.25% and reviews gold bond tranche" required />
+      </div>
+      <div class="form-row">
+        <div>
+          <label for="pv-url">Source URL</label>
+          <input id="pv-url" name="url" type="url" value="https://rbi.org.in/press-release/preview" />
+        </div>
+        <div>
+          <label for="pv-tier">Simulated Source Tier</label>
+          <select id="pv-tier" name="source_tier">
+            <option value="1">Tier 1 (Official)</option>
+            <option value="2">Tier 2 (Established Media)</option>
+            <option value="3">Tier 3 (Discovery Only)</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Preview Classification &amp; Routing</button>
+    </form>
+    <div id="preview-output" style="margin-top:0.85rem;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>⚡ Quick Topic Switches</span>
+      <a href="/admin/categories" class="btn btn-sm">Edit Tree</a>
+    </div>
+    <div class="grid grid-2">
+      {% for cat in categories %}
+      <div class="flex between" style="padding:0.45rem 0.6rem;border:1px solid var(--border);border-radius:8px;">
+        <span>{{ cat.emoji }} {{ cat.name }}</span>
+        {% include "admin/_cat_toggle_btn.html" %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:1rem;">
+  <div class="card-title">
+    <span>🔔 Recent Alerts</span>
+    <span class="muted">Mute: {{ mute_until or 'None' }}</span>
+  </div>
+  {% if not alerts %}
+  <p class="muted">No alerts recorded yet. Run a poll or test via Live Preview.</p>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ID</th><th>Level</th><th>Topic</th><th>Headline</th><th>Status</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for a in alerts %}
+      <tr>
+        <td>#{{ a.id }}</td>
+        <td><span class="badge {% if a.alert_level=='breaking' %}badge-red{% else %}badge-cyan{% endif %}">{{ a.alert_level }}</span></td>
+        <td>{{ a.topic_slug }}</td>
+        <td>{{ a.headline }}</td>
+        <td>{{ a.status }}</td>
+        <td class="muted">{{ a.created_at | to_ist }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

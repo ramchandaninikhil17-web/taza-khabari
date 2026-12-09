@@ -1,0 +1,16 @@
+<div style="border:1px solid var(--border);border-radius:8px;padding:0.8rem;background:var(--bg-elev);">
+  <div class="flex between" style="margin-bottom:0.45rem;">
+    <strong>Topic: {{ preview.primary_topic or 'Uncategorized' }}</strong>
+    {% if preview.would_alert %}
+      <span class="badge badge-green">WOULD ALERT ({{ preview.alert_level | upper }})</span>
+    {% else %}
+      <span class="badge badge-muted">SUPPRESSED ({{ preview.route_status }})</span>
+    {% endif %}
+  </div>
+  <div class="muted">
+    Verification: <strong>{{ preview.verification_status }}</strong> ({{ preview.verification_reason }})<br />
+    Score: <strong>{{ preview.score }}/100</strong> · Event: <code>{{ preview.event_type }}</code> · Entities: {{ preview.entities | join(', ') or 'None' }}<br />
+    Channels: {{ preview.channels | join(', ') }}<br />
+    Reasons: {{ preview.reasons | join(' | ') }}
+  </div>
+</div>
