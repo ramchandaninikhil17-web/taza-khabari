@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Economic Bullion Atom Feed</title>
+  <updated>2026-12-09T09:05:00Z</updated>
+  <entry>
+    <title>PTI: Gold prices jump 1.2% on global safe-haven demand and softer US yields</title>
+    <link href="https://economictimes.example.com/markets/gold-jumps-1-2?utm_medium=rss" />
+    <updated>2026-12-09T09:00:00Z</updated>
+    <author><name>PTI</name></author>
+    <summary>Spot gold climbed 1.2% to $3,790 per ounce on Wednesday.</summary>
+  </entry>
+</feed>

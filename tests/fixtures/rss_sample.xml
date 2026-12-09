@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>RBI Press Releases</title>
+    <link>https://rbi.org.in</link>
+    <pubDate>Wed, 09 Dec 2026 14:30:00 +0530</pubDate>
+    <item>
+      <title>Reserve Bank of India keeps repo rate unchanged at 6.25% in MPC review</title>
+      <link>https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=99001&amp;utm_source=feed</link>
+      <description>The Monetary Policy Committee voted 5-1 to keep the policy repo rate unchanged at 6.25 percent.</description>
+      <pubDate>Wed, 09 Dec 2026 14:30:00 +0530</pubDate>
+    </item>
+    <item>
+      <title>RBI notifies revised Sovereign Gold Bond redemption calendar</title>
+      <link>https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=99002</link>
+      <description>Investors holding Sovereign Gold Bonds can check premature redemption dates.</description>
+      <pubDate>Wed, 09 Dec 2026 12:00:00 +0530</pubDate>
+    </item>
+  </channel>
+</rss>

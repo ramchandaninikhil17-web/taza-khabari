@@ -1,0 +1,10 @@
+[
+  {
+    "severity": "WARNING",
+    "identifier": 1796813648588011,
+    "effective_start_time": "Thu Dec 10 10:00:00 IST 2026",
+    "disaster_type": "Cyclone",
+    "area_description": "CHENNAI, TIRUVALLUR, KANCHEEPURAM",
+    "warning_message": "IMD Coastal Warning: Cyclonic storm expected with heavy rainfall over coastal Tamil Nadu."
+  }
+]
