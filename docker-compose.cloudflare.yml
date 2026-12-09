@@ -1,0 +1,32 @@
+# Permanent 24/7 deployment with Cloudflare Tunnel (no open ports 80/443, no Caddy/DuckDNS needed)
+# Usage: docker compose -f docker-compose.cloudflare.yml up -d --build
+services:
+  app:
+    build: .
+    container_name: taza-khabari-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/app/data/taza_khabari.db
+      - BACKUP_DIR=/app/backups
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.getenv(\"PORT\",\"8000\")}/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: taza-khabari-cloudflared
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}

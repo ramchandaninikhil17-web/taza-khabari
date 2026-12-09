@@ -81,30 +81,56 @@
 
 ---
 
-## 4. Step-by-Step: Free 24/7 Hosting on Oracle Cloud Always Free (Plan A)
+## 4. Best Permanent 24/7 Free Server (No Sleep, No Render, Always On)
 
+### Why Not Cloudflare Workers Alone?
+Cloudflare Workers Free Tier has a **10 ms CPU limit per request**, **128 MB RAM**, and **no persistent local SQLite or 24/7 Telegram long-polling loop**.  
+The **best, fastest, permanent ₹0 setup** combines:
+- **Permanent Always-Free Cloud Server:** **Oracle Cloud Always Free** (up to 4 ARM cores, 24 GB RAM, 200 GB disk, ₹0 forever) **OR** **Google Cloud Always Free `e2-micro`** (`us-central1` / `us-east1` / `us-west1`, 1 GB RAM + 1 GB swap, never reclaimed for low CPU, ₹0 forever within 1 GB/month North America egress).
+- **Cloudflare Tunnel (`cloudflared`)** *(best if you have a domain on Cloudflare — zero open firewall ports, instant Cloudflare HTTPS & DDoS protection)* **OR** **DuckDNS + Caddy** *(100% ₹0 domain, no card needed for DuckDNS)*.
+
+### 1-Command Install on Ubuntu (Oracle OR Google Cloud `e2-micro`)
+1. SSH into your Ubuntu server, clone your repo, and run:
+   ```bash
+   git clone https://github.com/ramchandaninikhil17-web/taza-khabari.git
+   cd taza-khabari
+   bash scripts/install_server.sh
+   ```
+   The script automatically adds 1 GB swap on low-RAM VMs, installs Docker, generates strong random secrets, asks only for your Admin Password + Telegram Token/Chat ID + Cloudflare Tunnel (or DuckDNS), and launches everything 24/7!
+
+### Manual Oracle Cloud Always Free Steps (if preferred)
 1. Sign up at **[cloud.oracle.com](https://www.oracle.com/cloud/free/)** (home region: Mumbai or Hyderabad).
 2. **Prevent Idle VM Reclamation (Important!):**
    - Oracle's official policy allows reclaiming Always Free compute VMs if 95th-percentile CPU, network, and memory stay below **20% for 7 consecutive days**.
-   - **Recommended fix:** Upgrade your Oracle account to **Pay-As-You-Go (PAYG)** inside Billing & Cost Management. Staying strictly inside Always Free limits (**up to 2 Ampere A1 OCPUs, 12 GB RAM, 200 GB block storage, 10 TB/mo outbound transfer**) still costs **₹0/month**, and PAYG accounts are **exempt from idle VM reclamation**. Set a ₹100 budget alert in Oracle Billing for peace of mind.
+   - **Recommended fix:** Upgrade your Oracle account to **Pay-As-You-Go (PAYG)** inside Billing & Cost Management. Staying strictly inside Always Free limits (**up to 4 Ampere A1 OCPUs, 24 GB RAM, 200 GB block storage total**) still costs **₹0/month**, and PAYG accounts are **exempt from idle VM reclamation**. Set a ₹100 budget alert in Oracle Billing for peace of mind.
 3. **Create Your VM:**
    - **Compute → Instances → Create Instance**:
      - Image: **Ubuntu 24.04 Minimal (aarch64)**
-     - Shape: **VM.Standard.A1.Flex (Ampere ARM)** — 1 or 2 OCPUs, 6–12 GB RAM (inside Always Free).
+     - Shape: **VM.Standard.A1.Flex (Ampere ARM)** — 1 or 2 OCPUs, 6–12 GB RAM (well inside Always Free).
      - Download your SSH private key.
-4. **Open Ports 80 & 443 in Oracle Console:**
+4. **Open Ports 80 & 443:**
    - In Oracle Console: **Networking → Virtual Cloud Networks → your VCN → Security Lists → Default Security List → Add Ingress Rules**:
      - Source CIDR `0.0.0.0/0`, TCP Destination Port `80`
      - Source CIDR `0.0.0.0/0`, TCP Destination Port `443`
+   - Inside Ubuntu SSH, also allow Ubuntu firewall:
+     ```bash
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+     sudo netfilter-persistent save
+     ```
 5. **Create Free DuckDNS Subdomain:**
-   - Go to **[duckdns.org](https://www.duckdns.org/)**, sign in, claim a subdomain (e.g. `my-taza-khabari`), and copy your **DuckDNS Token**.
-6. **One-Command Install & Launch on the VM:**
-   SSH into your Oracle VM and run:
+   - Go to **[duckdns.org](https://www.duckdns.org/)**, sign in, claim a subdomain (e.g. `my-taza-khabari`), set its IP to your Oracle VM public IP, and copy your **DuckDNS Token**.
+6. **Deploy with Docker Compose:**
    ```bash
-   git clone https://github.com/ramchandaninikhil17-web/taza-khabari.git && cd taza-khabari
-   bash scripts/oracle_setup.sh
+   sudo apt update && sudo apt install -y git docker.io docker-compose-v2
+   sudo usermod -aG docker $USER
+   # Log out and back in, then:
+   git clone <your-repo-url> taza-khabari && cd taza-khabari
+   cp .env.example .env
+   nano .env   # Fill APP_SECRET, ADMIN_PASSWORD, DOMAIN, DUCKDNS_TOKEN, ACME_EMAIL
+   docker compose up -d --build
    ```
-   The setup script automatically installs Docker, opens the Ubuntu firewall, updates your DuckDNS IP, creates secure secrets, and starts Caddy auto-HTTPS + Taza Khabari 24/7!
+   Caddy automatically fetches a trusted HTTPS certificate using DuckDNS DNS-01!
 
 ### Everyday Operations
 - **View logs:** `docker compose logs -f app`
