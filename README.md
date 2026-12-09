@@ -129,13 +129,29 @@
 
 ---
 
-## 5. Plan B: No Credit Card (Render + Neon + Pinger)
+## 5. Free 24/7 Cloud Hosting With NO Credit Card & NO PC Running (Render + Private GitHub Gist + Cron-Job.org)
 
-If you don't have a card for Oracle Cloud:
-1. Deploy via `deploy/render.yaml` on **[Render](https://render.com/)** (Free Web Service: 512 MB RAM, 750 hours/month).
-   - *Limitation:* Render spins down after 15 min without HTTP traffic (50–60s cold start) and resets local disk on redeploys.
-2. Add a free 5-minute HTTP check on `/health` using **cron-job.org** to keep it warm during active hours.
-3. Export your config YAML from Control Center → History (and set `BACKUP_WEBHOOK_URL` if using external storage) before redeploying, or connect an external **[Neon Free Postgres](https://neon.tech/)** (1 GB storage, 100 CU-hours/month).
+If you want a **free 24/7 website** without keeping your PC turned on and **without needing a credit card** or Linux VM setup, use this 3-part ₹0 setup:
+
+1. **GitHub (Free):** Push this folder to a **private GitHub repository**.
+2. **Private GitHub Gist (Saves your custom topics & rules safely across Render restarts):**
+   - Go to **[gist.github.com](https://gist.github.com/)**, create a **Secret Gist** named `taza_khabari_state.enc` with content `{}` and copy its **Gist ID** (the long ID at the end of the URL).
+   - Go to **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens (or Classic `gist` scope)** and create a token with **Gist read/write permission**.
+3. **Render Free Web Service (No Credit Card, 750 free hours/month):**
+   - Sign in at **[render.com](https://render.com/)** with GitHub.
+   - Click **New → Blueprint** (uses `render.yaml` automatically) and select your GitHub repo.
+   - Enter the 5 prompted secrets:
+     - `ADMIN_PASSWORD`: your admin login password
+     - `TELEGRAM_BOT_TOKEN`: from `@BotFather`
+     - `TELEGRAM_CHAT_ID`: from `@userinfobot`
+     - `GITHUB_SYNC_TOKEN`: your GitHub Gist token
+     - `GITHUB_SYNC_GIST_ID`: your Secret Gist ID
+   - Click **Apply**. Render builds and gives you a live HTTPS website like `https://taza-khabari.onrender.com`.
+4. **Keep It Awake 24/7 (Free 5-minute Pinger):**
+   - Render's free tier sleeps after 15 minutes with no web requests (and gives **750 free hours/month**, while a full 31-day month is **744 hours** — so **1** free web service stays awake 24/7 inside the free limit!).
+   - Sign up free at **[cron-job.org](https://cron-job.org/)** (or **[uptimerobot.com](https://uptimerobot.com/)**) and create a job pinging `https://<your-render-url>.onrender.com/health` every **5 minutes**.
+5. **Customize Anything Live From Your Phone or Browser:**
+   - Open `https://<your-render-url>.onrender.com/customize` (or `/admin/customize`), pick your topics, pick **Simple** bot message style, or type in plain English — Taza Khabari saves everything encrypted to your private Gist automatically every 10 minutes and on shutdown!
 
 ---
 

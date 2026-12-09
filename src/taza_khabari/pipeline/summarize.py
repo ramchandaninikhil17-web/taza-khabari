@@ -168,6 +168,7 @@ def format_alert_message(
     timezone_name: str = "Asia/Kolkata",
     show_score_tier: bool = True,
     emoji_style: str = "standard",
+    format_mode: str = "short",
 ) -> str:
     """Format an alert strictly adhering to the Section 3 & Section 6 Accuracy Contract."""
     level_badge = {
@@ -203,9 +204,12 @@ def format_alert_message(
     pub_str = to_tz_str(min(pub_times) if pub_times else None, timezone_name, "%H:%M IST")
     fetch_str = to_tz_str(max(fetch_times) if fetch_times else None, timezone_name, "%H:%M IST")
 
-    lines = [header, headline]
-    if summary:
-        lines.append(summary)
+    # Simple mode keeps messages compact & crisp while keeping every Accuracy Contract field
+    if summary and format_mode != "simple":
+        lines = [header, headline, summary]
+    else:
+        lines = [header, headline]
+
     if show_score_tier:
         lines.append(f"{ver_icon}: {', '.join(source_names[:4])}")
         lines.append(f"🕒 Published {pub_str} · fetched {fetch_str} · score {score}")

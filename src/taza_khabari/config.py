@@ -77,10 +77,12 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
 
-    # Backup
+    # Backup & Cloud Persistence (for ephemeral free servers like Render)
     backup_passphrase: str = ""
     backup_retention_days: int = 14
     backup_webhook_url: str = ""
+    github_sync_token: str = ""
+    github_sync_gist_id: str = ""
 
     # Runtime scheduler controls (useful for disabling loops during unit tests)
     enable_background_workers: bool = Field(default=True)

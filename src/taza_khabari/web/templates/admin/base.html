@@ -20,6 +20,7 @@
       </a>
       <button type="button" class="nav-toggle" onclick="toggleTkNav()">☰ Menu</button>
       <nav id="tk-nav-links" class="nav-links">
+        <a class="nav-link {% if active_tab=='customize' %}active{% endif %}" href="/admin/customize">✨ Quick Customize</a>
         <a class="nav-link {% if active_tab=='overview' %}active{% endif %}" href="/admin">Overview</a>
         <a class="nav-link {% if active_tab=='categories' %}active{% endif %}" href="/admin/categories">Categories</a>
         <a class="nav-link {% if active_tab=='rules' %}active{% endif %}" href="/admin/rules">Rules</a>

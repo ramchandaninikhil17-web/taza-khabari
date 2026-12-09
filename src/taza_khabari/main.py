@@ -21,6 +21,7 @@ from taza_khabari.config import IST, Settings, get_settings, now_utc, now_utc_is
 from taza_khabari.db.repository import Repository
 from taza_khabari.logging_setup import configure_logging, get_logger
 from taza_khabari.monitoring.backup import create_encrypted_backup, prune_old_records, push_backup_remote
+from taza_khabari.monitoring.cloud_sync import pull_state_from_gist_sync, push_state_to_gist
 from taza_khabari.monitoring.health import (
     evaluate_system_health,
     record_boot_and_check_crash_loop,
@@ -38,6 +39,8 @@ class AppState:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
+        # On ephemeral cloud platforms (like Render), pull saved encrypted state before opening DB
+        pull_state_from_gist_sync(settings)
         self.repo = Repository(settings.db_path, settings.app_secret)
         seed_initial_catalogue(self.repo, settings)
         self.engine = PipelineEngine(self.repo, settings)
@@ -83,6 +86,10 @@ class AppState:
             t.cancel()
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+        try:
+            await push_state_to_gist(self.settings)
+        except Exception as exc:
+            log.warning("cloud_sync_shutdown_failed", error=str(exc))
         self.repo.close()
 
     async def _poll_loop(self) -> None:
@@ -146,6 +153,12 @@ class AppState:
                     retention = int(self.repo.get_setting("retention_days", 30) or 30)
                     prune_old_records(self.repo, retention_days=retention)
                     self.repo.set_setting("_last_backup_date", today, audit=False)
+                # Periodic cloud persistence sync every ~10 min if configured
+                last_sync = str(self.repo.get_setting("_last_gist_sync_min") or "")
+                cur_bucket = now_ist.strftime("%Y-%m-%d-%H-") + str(now_ist.minute // 10)
+                if self.settings.github_sync_token and self.settings.github_sync_gist_id and last_sync != cur_bucket:
+                    await push_state_to_gist(self.settings)
+                    self.repo.set_setting("_last_gist_sync_min", cur_bucket, audit=False)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -176,7 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     app.include_router(web_router)
 
-    @app.get("/health")
+    @app.api_route("/health", methods=["GET", "HEAD"])
     def health() -> dict[str, Any]:
         h = evaluate_system_health(
             state.repo,

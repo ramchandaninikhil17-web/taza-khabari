@@ -104,6 +104,11 @@ def pwa_manifest():
     return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json")
 
 
+@router.get("/customize", include_in_schema=False)
+def customize_shortcut():
+    return RedirectResponse(url="/admin/customize", status_code=302)
+
+
 @router.get("/sw.js", include_in_schema=False)
 def service_worker():
     return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")

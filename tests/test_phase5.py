@@ -9,15 +9,19 @@ from pathlib import Path
 import httpx
 import pytest
 from cryptography.fernet import InvalidToken
+from fastapi.testclient import TestClient
 
 from taza_khabari.channels.commands import CommandRouter
 from taza_khabari.channels.telegram import TelegramAdapter
-from taza_khabari.config import Settings, now_utc
+from taza_khabari.config import Settings, now_utc, now_utc_iso
 from taza_khabari.db.repository import Repository
+from taza_khabari.main import create_app
 from taza_khabari.monitoring.backup import create_encrypted_backup, prune_old_records, restore_encrypted_backup
+from taza_khabari.monitoring.cloud_sync import GIST_FILENAME, pull_state_from_gist_sync, push_state_to_gist
 from taza_khabari.monitoring.health import evaluate_system_health, record_boot_and_check_crash_loop, run_watchdog_once
 from taza_khabari.pipeline.engine import PipelineEngine
 from taza_khabari.sources.catalogue import seed_initial_catalogue
+from taza_khabari.sources.parsers import ParsedEntry
 
 
 @pytest.fixture
@@ -114,3 +118,87 @@ def test_encrypted_backup_and_restore_roundtrip(p5_env) -> None:
     assert restored_repo.get_category(slug="backup-check") is not None
     assert prune_old_records(restored_repo, retention_days=30) >= 0
     restored_repo.close()
+
+
+async def test_cloud_gist_sync_simple_bot_style_and_quick_customizer(tmp_path: Path) -> None:
+    db_src = tmp_path / "src.db"
+    db_dst = tmp_path / "fresh_render.db"
+    cfg_src = Settings(
+        db_path=db_src,
+        app_secret="sync-secret-key",
+        backup_passphrase="sync-backup-pass",
+        github_sync_token="ghp_test_token",
+        github_sync_gist_id="gist123",
+        admin_username="admin",
+        admin_password="custompass99",
+        enable_background_workers=False,
+    )
+    app = create_app(cfg_src)
+    with TestClient(app) as client:
+        # HEAD /health works for UptimeRobot / cron-job.org
+        assert client.head("/health").status_code == 200
+        assert client.get("/health").status_code == 200
+        assert client.get("/customize", follow_redirects=False).status_code == 302
+
+        client.post("/admin/login", data={"username": "admin", "password": "custompass99"})
+        cust_page = client.get("/admin/customize")
+        assert cust_page.status_code == 200
+        import re
+
+        csrf = re.search(r'name="csrf_token"\s+value="([a-f0-9]+)"', cust_page.text).group(1)
+
+        # Quick add custom topic + simple bot style
+        r1 = client.post(
+            "/admin/customize/quick-topic",
+            data={"csrf_token": csrf, "name": "ISRO Space", "keywords": "isro, gaganyaan", "emoji": "🚀"},
+            follow_redirects=False,
+        )
+        assert r1.status_code == 303
+        assert app.state.tk.repo.get_category(slug="isro-space")["enabled"] == 1
+
+        # Verify simple bot message stays compact (no verbose extra summary paragraph)
+        t1 = app.state.tk.repo.get_source(slug="rbi-press-releases")
+        res = await app.state.tk.engine.process_entry(
+            ParsedEntry(
+                title="RBI updates Sovereign Gold Bond interest rate schedule",
+                url="https://rbi.org.in/sgb-simple-test",
+                summary="A very long detailed multi-sentence summary that should be omitted in simple mode.",
+                raw_text="A very long detailed multi-sentence summary.",
+                published_at=now_utc_iso(),
+            ),
+            source=t1,
+        )
+        alert = app.state.tk.repo.get_alert(res["alert_id"])
+        assert "very long detailed" not in alert["body_text"]
+        assert "Confirmed by: RBI Press Releases" in alert["body_text"]
+
+    # Push encrypted snapshot to mocked GitHub Gist, then restore onto a wiped fresh DB
+    gist_store: dict[str, str] = {}
+
+    def gist_async_handler(req: httpx.Request) -> httpx.Response:
+        assert req.headers.get("Authorization") == "Bearer ghp_test_token"
+        payload = json.loads(req.content.decode())
+        gist_store[GIST_FILENAME] = payload["files"][GIST_FILENAME]["content"]
+        return httpx.Response(200, json={"id": "gist123"})
+
+    push_res = await push_state_to_gist(cfg_src, transport=httpx.MockTransport(gist_async_handler))
+    assert push_res["ok"] is True
+    assert GIST_FILENAME in gist_store
+    # Must be encrypted (not plain SQLite)
+    assert "ISRO Space" not in gist_store[GIST_FILENAME]
+
+    def gist_sync_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"files": {GIST_FILENAME: {"content": gist_store[GIST_FILENAME]}}})
+
+    cfg_dst = Settings(
+        db_path=db_dst,
+        app_secret="sync-secret-key",
+        backup_passphrase="sync-backup-pass",
+        github_sync_token="ghp_test_token",
+        github_sync_gist_id="gist123",
+        enable_background_workers=False,
+    )
+    assert pull_state_from_gist_sync(cfg_dst, transport=httpx.MockTransport(gist_sync_handler)) is True
+    restored = Repository(db_dst, cfg_dst.app_secret)
+    assert restored.get_category(slug="isro-space") is not None
+    restored.close()

@@ -212,12 +212,14 @@ class PipelineEngine:
         if should_emit:
             matched_rule = decision.matched_rule or {}
             deliv = matched_rule.get("delivery", {})
+            global_style = str(self.repo.get_setting("bot_message_style", "simple") or "simple")
+            fmt_mode = "simple" if global_style == "simple" and deliv.get("format", "short") == "short" else deliv.get("format", "short")
             topic_name = cats_by_slug.get(primary_topic, {}).get("name", primary_topic or "News")
             summary_txt, used_ai = await build_grounded_summary(
                 headline=cluster_state["headline"],
                 raw_summary=entry.summary,
                 raw_text=entry.raw_text,
-                format_mode=deliv.get("format", "short"),
+                format_mode="headline" if fmt_mode == "simple" else fmt_mode,
                 language=deliv.get("language", "en"),
                 ai_cfg=self._ai_cfg(),
                 client=client,
@@ -235,6 +237,7 @@ class PipelineEngine:
                 timezone_name=str(settings_map["timezone"]),
                 show_score_tier=bool(deliv.get("show_score_tier", True)),
                 emoji_style=str(deliv.get("emoji_style", "standard")),
+                format_mode=fmt_mode,
             )
             dedupe_key = f"cluster:{cluster_id}:upd:{decision.update_seq}"
             explanation = {

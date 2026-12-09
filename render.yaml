@@ -1,0 +1,33 @@
+# One-Click Render Free Blueprint (No Credit Card Needed, 750 Free Hours/Month)
+# Pair with:
+# 1) A private GitHub Gist (GITHUB_SYNC_TOKEN + GITHUB_SYNC_GIST_ID) so settings persist across restarts
+# 2) Free 5-minute HTTP ping on /health from cron-job.org or UptimeRobot so it stays awake 24/7
+services:
+  - type: web
+    name: taza-khabari
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install .
+    startCommand: uvicorn taza_khabari.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_SECRET
+        generateValue: true
+      - key: BACKUP_PASSPHRASE
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: TELEGRAM_ENABLED
+        value: "true"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: GITHUB_SYNC_TOKEN
+        sync: false
+      - key: GITHUB_SYNC_GIST_ID
+        sync: false

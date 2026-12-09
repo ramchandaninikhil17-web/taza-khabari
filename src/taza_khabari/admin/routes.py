@@ -25,6 +25,7 @@ from taza_khabari.admin.auth import (
 from taza_khabari.channels.commands import build_digest_text
 from taza_khabari.config import now_utc, to_tz_str
 from taza_khabari.db.crypto import generate_totp_secret, totp_provisioning_uri, verify_totp
+from taza_khabari.monitoring.cloud_sync import push_state_to_gist
 from taza_khabari.rules.backtest import run_backtest
 from taza_khabari.rules.export_import import (
     export_config_json,
@@ -168,6 +169,113 @@ def logout_submit(request: Request, csrf_token: str = Form("")):
 
 
 # ---- Overview & Live Preview ----
+
+@router.get("/customize", response_class=HTMLResponse)
+def customize_page(request: Request):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    pending = st.repo.fetch_all("SELECT * FROM pending_confirmations WHERE status='pending' ORDER BY id DESC")
+    for p in pending:
+        p["payload"] = json.loads(p["payload_json"] or "{}")
+    sync_ok = bool(st.settings.github_sync_token and st.settings.github_sync_gist_id)
+    return templates.TemplateResponse(
+        request,
+        "admin/customize.html",
+        _ctx(
+            request,
+            "customize",
+            categories=st.repo.list_categories(),
+            pending=pending,
+            bot_message_style=st.repo.get_setting("bot_message_style", "simple"),
+            telegram_enabled=bool(st.repo.get_setting("telegram_enabled", st.settings.telegram_enabled)),
+            pub=st.repo.get_all_public_settings(),
+            cloud_sync_configured=sync_ok,
+            last_sync_bucket=st.repo.get_setting("_last_gist_sync_min", ""),
+        ),
+    )
+
+
+@router.post("/customize/quick-topic")
+def customize_quick_topic(
+    request: Request,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+    keywords: str = Form(...),
+    emoji: str = Form("📰"),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    clean_name = name.strip()
+    slug = "-".join("".join(ch if ch.isalnum() else " " for ch in clean_name.lower()).split())
+    if not slug:
+        return _redirect("/admin/customize", error="Please enter a valid topic name.")
+    st.repo.upsert_category(
+        {
+            "slug": slug,
+            "name": clean_name,
+            "emoji": emoji.strip() or "📰",
+            "color": "#38bdf8",
+            "description": f"Custom topic: {keywords.strip()}",
+            "priority": 75,
+            "sort_order": 5,
+            "enabled": True,
+        },
+        actor="admin:customize",
+    )
+    kw_list = _csv_list(keywords) or [clean_name.lower()]
+    st.repo.upsert_rule(
+        {
+            "name": f"Quick Rule: {clean_name}",
+            "topic_slug": slug,
+            "enabled": True,
+            "match": {
+                "include": kw_list,
+                "exclude": ["celebrity", "gossip"],
+                "min_tier": 2,
+                "min_confirmations": 1,
+                "allow_developing": False,
+            },
+            "importance": {"keyword_weights": {k: 12 for k in kw_list[:4]}, "override": "none"},
+            "delivery": {"channels": ["telegram"], "mode": "instant", "cooldown_sec": 300, "daily_cap": 20, "format": "short", "show_score_tier": True},
+            "schedule": {"breaking_bypasses_quiet": True},
+        },
+        actor="admin:customize",
+    )
+    return _redirect("/admin/customize", flash=f"Created & enabled custom topic '{clean_name}'!")
+
+
+@router.post("/customize/message-style")
+def customize_message_style(
+    request: Request,
+    csrf_token: str = Form(...),
+    bot_message_style: str = Form("simple"),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    style = "detailed" if bot_message_style == "detailed" else "simple"
+    st.repo.set_setting("bot_message_style", style, actor="admin:customize")
+    return _redirect("/admin/customize", flash=f"Bot message style set to '{style}'.")
+
+
+@router.post("/customize/cloud-sync")
+async def customize_cloud_sync(request: Request, csrf_token: str = Form(...)):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    try:
+        res = await push_state_to_gist(st.settings)
+        if res.get("ok"):
+            return _redirect("/admin/customize", flash=f"Synced encrypted state to Cloud Gist ({res['bytes']} chars).")
+        return _redirect("/admin/customize", error="Cloud sync not configured yet (set GITHUB_SYNC_TOKEN and GITHUB_SYNC_GIST_ID).")
+    except Exception as exc:
+        return _redirect("/admin/customize", error=f"Cloud sync failed: {exc}")
+
 
 @router.get("", response_class=HTMLResponse)
 def overview_page(request: Request):

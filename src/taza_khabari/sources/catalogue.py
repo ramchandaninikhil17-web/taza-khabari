@@ -18,6 +18,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "retention_days": 30,
     "backup_schedule_ist": "02:30",
     "public_dashboard_mode": "public",  # public | password | off
+    "bot_message_style": "simple",  # simple | detailed
     "theme": "dark",
     "ai_enabled": False,
     "ai_provider": "gemini",

@@ -45,3 +45,7 @@ Every non-trivial technical or product decision is recorded here with rationale 
 ## D-009: Python 3.12+ Compatibility & Pure-Python Security Stack (2026-12-09)
 - **Decision:** Target `>=3.12` in `pyproject.toml` (tested locally on Python 3.14.7, container built on `python:3.12-slim`). Use `hashlib.scrypt` + `hmac.compare_digest` for password hashing, `cryptography.fernet.Fernet` for encrypted DB secret storage and backups, `pyotp` (or RFC 6238 pure-Python TOTP) for optional 2FA, and `pywebpush` for VAPID Web Push.
 - **Why:** Clean, audited cryptography with no fragile native C compilers needed on ARM64 or Windows.
+
+## D-010: Zero-PC Ephemeral Free Cloud Persistence + Quick Customizer + Simple Bot Style (2026-12-09)
+- **Decision:** Add `monitoring/cloud_sync.py` (encrypted SQLite snapshot sync to a Private GitHub Gist via `httpx` with zero new dependencies), root `render.yaml` Blueprint, `HEAD /health` support for uptime pingers, `${PORT:-8000}` Docker support, `/admin/customize` Universal Quick Customizer, and default `bot_message_style="simple"` keeping Telegram/WhatsApp alerts compact while preserving all Accuracy Contract fields.
+- **Why:** Verified 2026 rules show Hugging Face Docker Spaces now require paid PRO ($9/mo), whereas Render Free Web Service (750 hrs/mo, no credit card) + 5-min `cron-job.org` ping runs 24/7 for ₹0 — adding encrypted GitHub Gist persistence ensures zero user rules/settings are lost across ephemeral container restarts.
