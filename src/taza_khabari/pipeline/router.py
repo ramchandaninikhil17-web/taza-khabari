@@ -211,9 +211,11 @@ def evaluate_routing(
     if repo is not None and not dry_run:
         cooldown_sec = int(deliv_cfg.get("cooldown_sec", 300))
         last_alerted = parse_iso(cluster.get("last_alerted_at"))
-        # Allow a Developing -> Confirmed upgrade even inside short cooldown, otherwise respect cooldown
-        if last_alerted and (now - last_alerted).total_seconds() < cooldown_sec and existing_updates == 0:
-            return RouteDecision(False, "suppressed", matched_rule=matched_rule, alert_level=alert_level, reasons=["Topic/cluster cooldown active."])
+        upgraded_to_confirmed = (
+            cluster.get("_prev_verification") == "developing" and verification == "confirmed"
+        )
+        if last_alerted and (now - last_alerted).total_seconds() < cooldown_sec and not upgraded_to_confirmed:
+            return RouteDecision(False, "suppressed", matched_rule=matched_rule, alert_level=alert_level, reasons=["Cluster smart-batch cooldown active (no immediate duplicate update)."])
 
         daily_cap = int(deliv_cfg.get("daily_cap", 20))
         if repo.count_sent_alerts(hours=24, topic_slug=topic_slug) >= daily_cap and alert_level != "breaking":

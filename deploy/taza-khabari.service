@@ -1,0 +1,16 @@
+[Unit]
+Description=Taza Khabari News & Bullion Alert Engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/taza-khabari
+EnvironmentFile=/opt/taza-khabari/.env
+ExecStart=/opt/taza-khabari/.venv/bin/uvicorn taza_khabari.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

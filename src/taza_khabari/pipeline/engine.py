@@ -171,6 +171,7 @@ class PipelineEngine:
             "topic_slug": primary_topic,
             "event_type": event_type,
             "verification_status": ver_status,
+            "_prev_verification": prev_ver,
             "source_domains": counts["source_domains"],
             "wire_sources": counts["wire_sources"],
             "tier1_count": counts["tier1_count"],

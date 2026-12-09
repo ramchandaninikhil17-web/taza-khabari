@@ -1,0 +1,23 @@
+# Plan B (No Credit Card): Render Free Web Service + External 5-min Pinger + Neon Free Postgres
+# Note: Plan A (Oracle Always Free + Docker Compose + SQLite WAL) is preferred for 24/7 uninterrupted polling.
+# On Render's free tier, web services spin down after 15 min without HTTP traffic (50-60s cold start),
+# and local disk is ephemeral (use Neon Free Postgres or export/import config + remote backups).
+services:
+  - type: web
+    name: taza-khabari
+    runtime: python
+    plan: free
+    buildCommand: pip install -e .
+    startCommand: uvicorn taza_khabari.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

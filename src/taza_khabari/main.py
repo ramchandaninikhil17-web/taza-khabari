@@ -17,9 +17,15 @@ from taza_khabari.channels.email_channel import EmailAdapter
 from taza_khabari.channels.telegram import TelegramAdapter
 from taza_khabari.channels.webpush import WebPushAdapter
 from taza_khabari.channels.whatsapp import WhatsAppAdapter
-from taza_khabari.config import Settings, get_settings, now_utc_iso
+from taza_khabari.config import IST, Settings, get_settings, now_utc, now_utc_iso
 from taza_khabari.db.repository import Repository
 from taza_khabari.logging_setup import configure_logging, get_logger
+from taza_khabari.monitoring.backup import create_encrypted_backup, prune_old_records, push_backup_remote
+from taza_khabari.monitoring.health import (
+    evaluate_system_health,
+    record_boot_and_check_crash_loop,
+    run_watchdog_once,
+)
 from taza_khabari.pipeline.engine import PipelineEngine
 from taza_khabari.sources.catalogue import seed_initial_catalogue
 from taza_khabari.web.routes import router as web_router
@@ -50,6 +56,8 @@ class AppState:
         self.sse_queues: list[asyncio.Queue[dict[str, Any]]] = []
         self._tasks: list[asyncio.Task[None]] = []
         self._stop_event = asyncio.Event()
+        self.started_at_iso = now_utc_iso()
+        self.crash_loop_detected = record_boot_and_check_crash_loop(self.repo)
 
     def publish_event(self, event_type: str, data: dict[str, Any]) -> None:
         for q in list(self.sse_queues):
@@ -61,9 +69,12 @@ class AppState:
     async def start_workers(self) -> None:
         if not self.settings.enable_background_workers:
             return
+        if self.crash_loop_detected and self.telegram.is_enabled():
+            await self.telegram.send_text("⚠️ Taza Khabari detected rapid restarts (crash-loop guard). Check container logs.")
         self._tasks = [
             asyncio.create_task(self._poll_loop(), name="poll_loop"),
             asyncio.create_task(self._telegram_loop(), name="telegram_loop"),
+            asyncio.create_task(self._watchdog_and_backup_loop(), name="watchdog_backup_loop"),
         ]
 
     async def stop_workers(self) -> None:
@@ -109,6 +120,41 @@ class AppState:
             except TimeoutError:
                 pass
 
+    async def _watchdog_and_backup_loop(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                await run_watchdog_once(
+                    self.repo,
+                    self.adapters,
+                    db_path=self.settings.db_path,
+                    started_at_iso=self.started_at_iso,
+                )
+                now_ist = now_utc().astimezone(IST)
+                today = now_ist.strftime("%Y-%m-%d")
+                sched_hhmm = str(self.repo.get_setting("backup_schedule_ist", "02:30") or "02:30")
+                last_bkp_day = self.repo.get_setting("_last_backup_date")
+                if last_bkp_day != today and now_ist.strftime("%H:%M") >= sched_hhmm:
+                    passphrase = self.settings.backup_passphrase or self.settings.app_secret
+                    enc_file = create_encrypted_backup(
+                        self.repo,
+                        backup_dir=self.settings.backup_dir,
+                        passphrase=passphrase,
+                        retention_days=self.settings.backup_retention_days,
+                    )
+                    if self.settings.backup_webhook_url:
+                        await push_backup_remote(enc_file, self.settings.backup_webhook_url)
+                    retention = int(self.repo.get_setting("retention_days", 30) or 30)
+                    prune_old_records(self.repo, retention_days=retention)
+                    self.repo.set_setting("_last_backup_date", today, audit=False)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("watchdog_backup_error", error=str(exc))
+            try:
+                await asyncio.wait_for(self._stop_event.wait(), timeout=120.0)
+            except TimeoutError:
+                pass
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
@@ -132,15 +178,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        srcs = state.repo.list_sources(enabled_only=True)
-        healthy = sum(1 for s in srcs if not s["last_error"])
-        return {
-            "status": "ok",
-            "app": "Taza Khabari",
-            "time_utc": now_utc_iso(),
-            "enabled_sources": len(srcs),
-            "healthy_sources": healthy,
-        }
+        h = evaluate_system_health(
+            state.repo,
+            db_path=state.settings.db_path,
+            started_at_iso=state.started_at_iso,
+        )
+        return {"app": "Taza Khabari", **h}
 
     return app
 

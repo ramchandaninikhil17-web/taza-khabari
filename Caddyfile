@@ -1,0 +1,17 @@
+{
+  email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+  tls {
+    dns duckdns {$DUCKDNS_TOKEN}
+  }
+
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+  }
+
+  reverse_proxy app:8000
+}
