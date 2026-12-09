@@ -84,8 +84,9 @@ class Settings(BaseSettings):
     github_sync_token: str = ""
     github_sync_gist_id: str = ""
 
-    # Runtime scheduler controls (useful for disabling loops during unit tests)
+    # Runtime scheduler controls (useful for disabling loops during unit tests or low-RAM PaaS)
     enable_background_workers: bool = Field(default=True)
+    lite_mode: bool = Field(default=False)
 
 
 @lru_cache(maxsize=1)

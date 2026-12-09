@@ -54,6 +54,7 @@ class SourceFetcher:
         circuit_open_until: str | None = None,
         ignore_circuit: bool = False,
         enforce_robots: bool = True,
+        max_bytes: int = 2_000_000,
     ) -> FetchResult:
         """Fetch URL honoring circuit breaker, robots.txt, host rate limit, and conditional GET."""
         if not ignore_circuit and circuit_open_until:
@@ -109,7 +110,7 @@ class SourceFetcher:
                         return FetchResult(
                             ok=True,
                             status_code=resp.status_code,
-                            content=resp.content,
+                            content=resp.content[:max_bytes],
                             latency_ms=latency_ms,
                             etag=resp.headers.get("ETag"),
                             last_modified=resp.headers.get("Last-Modified"),

@@ -150,7 +150,7 @@ class AppState:
                     )
                     if self.settings.backup_webhook_url:
                         await push_backup_remote(enc_file, self.settings.backup_webhook_url)
-                    retention = int(self.repo.get_setting("retention_days", 30) or 30)
+                    retention = 7 if self.settings.lite_mode else int(self.repo.get_setting("retention_days", 30) or 30)
                     prune_old_records(self.repo, retention_days=retention)
                     self.repo.set_setting("_last_backup_date", today, audit=False)
                 # Periodic cloud persistence sync every ~10 min if configured

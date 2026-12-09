@@ -304,6 +304,7 @@ class PipelineEngine:
         ignore_circuit: bool = False,
     ) -> dict[str, Any]:
         """Fetch, parse, and ingest all new entries for a single source."""
+        max_bytes = 1_200_000 if self.settings.lite_mode else 2_500_000
         res = await self.fetcher.fetch(
             client,
             source["url"],
@@ -312,6 +313,7 @@ class PipelineEngine:
             timeout_sec=int(source.get("timeout_sec", 12)),
             circuit_open_until=source.get("circuit_open_until"),
             ignore_circuit=ignore_circuit,
+            max_bytes=max_bytes,
         )
         if res.skipped_reason:
             return {"source": source["slug"], "skipped": res.skipped_reason, "items": 0}
@@ -407,11 +409,15 @@ class PipelineEngine:
         if not due:
             return []
 
-        sem = asyncio.Semaphore(12)
+        concurrency = 4 if self.settings.lite_mode else 12
+        sem = asyncio.Semaphore(concurrency)
         async with httpx.AsyncClient() as client:
             async def _run(src: dict[str, Any]) -> dict[str, Any]:
                 async with sem:
-                    return await self.poll_source_once(src, client=client)
+                    out = await self.poll_source_once(src, client=client)
+                    if self.settings.lite_mode:
+                        await asyncio.sleep(0.05)
+                    return out
 
             return list(await asyncio.gather(*[_run(s) for s in due]))
 

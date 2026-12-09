@@ -10,6 +10,8 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      - key: LITE_MODE
+        value: "true"
       - key: APP_SECRET
         generateValue: true
       - key: BACKUP_PASSPHRASE
