@@ -154,6 +154,20 @@ async def build_grounded_summary(
     return fallback, False
 
 
+def render_safe_template(template: str, variables: dict[str, str]) -> str:
+    """Safely substitute {placeholders} without raising on stray braces in headlines."""
+    out = template
+    for key, val in variables.items():
+        out = out.replace("{" + key + "}", str(val or ""))
+    # Clean blank lines left by optional empty placeholders
+    lines = [ln.rstrip() for ln in out.splitlines()]
+    cleaned: list[str] = []
+    for ln in lines:
+        if ln or (cleaned and cleaned[-1]):
+            cleaned.append(ln)
+    return "\n".join(cleaned).strip()
+
+
 def format_alert_message(
     *,
     headline: str,
@@ -169,26 +183,71 @@ def format_alert_message(
     show_score_tier: bool = True,
     emoji_style: str = "standard",
     format_mode: str = "short",
+    tg_cfg: dict[str, Any] | None = None,
 ) -> str:
-    """Format an alert strictly adhering to the Section 3 & Section 6 Accuracy Contract."""
-    level_badge = {
-        "breaking": "🔴 BREAKING",
-        "important": "🟡 IMPORTANT",
-        "normal": "🟢 UPDATE",
-    }.get(alert_level, "📰 NEWS")
-    if emoji_style == "minimal":
+    """Format an alert strictly adhering to the Section 3 & Section 6 Accuracy Contract and user's Telegram config."""
+    cfg = tg_cfg or {}
+    brand = str(cfg.get("header_brand") or "TAZA KHABARI").strip()
+    eff_emoji = str(cfg.get("emoji_style") or emoji_style or "standard")
+    eff_mode = str(cfg.get("summary_mode") or format_mode or "short")
+
+    if eff_emoji == "none":
         level_badge = alert_level.upper()
+        brand_prefix = brand
+        ver_icon = {"confirmed": "Confirmed by", "developing": "Developing (single Tier-2)"}.get(
+            verification_status, "Unverified"
+        )
+        clock_icon = "Published"
+        link_icon = "Source:"
+        info_icon = "Note:"
+    elif eff_emoji == "minimal":
+        level_badge = alert_level.upper()
+        brand_prefix = f"💎 {brand}"
+        ver_icon = {"confirmed": "✅ Confirmed by", "developing": "🟡 Developing (single Tier-2)"}.get(
+            verification_status, "⚪ Unverified"
+        )
+        clock_icon = "🕒 Published"
+        link_icon = "🔗"
+        info_icon = "ℹ️"
+    else:
+        level_badge = {
+            "breaking": "🔴 BREAKING",
+            "important": "🟡 IMPORTANT",
+            "normal": "🟢 UPDATE",
+        }.get(alert_level, "📰 NEWS")
+        brand_prefix = f"💎 {brand}"
+        ver_icon = {"confirmed": "✅ Confirmed by", "developing": "🟡 Developing (single Tier-2)"}.get(
+            verification_status, "⚪ Unverified"
+        )
+        clock_icon = "🕒 Published"
+        link_icon = "🔗"
+        info_icon = "ℹ️"
+
+    show_badge = bool(cfg.get("show_level_badge", True))
+    show_topic = bool(cfg.get("show_topic", True))
+    show_ver = bool(cfg.get("show_verification", True))
+    show_sources = bool(cfg.get("show_sources", True))
+    show_timestamps = bool(cfg.get("show_timestamps", True))
+    show_score = bool(cfg.get("show_score", show_score_tier))
+    show_links = bool(cfg.get("show_links", True))
+    max_links = max(1, min(5, int(cfg.get("max_links", 3) or 3)))
+    show_disclaimer = bool(cfg.get("show_disclaimer", True))
+    custom_footer = str(cfg.get("custom_footer") or "").strip()
 
     upd_tag = f" | Update {update_seq}" if update_seq > 1 else ""
-    header = f"💎 TAZA KHABARI | {level_badge} | {topic_name}{upd_tag}"
+    header_parts = [brand_prefix]
+    if show_badge:
+        header_parts.append(level_badge)
+    if show_topic:
+        header_parts.append(f"{topic_name}{upd_tag}")
+    elif upd_tag:
+        header_parts.append(upd_tag.lstrip(" |"))
+    header = " | ".join(header_parts)
 
-    ver_icon = {"confirmed": "✅ Confirmed by", "developing": "🟡 Developing (single Tier-2)"}.get(
-        verification_status, "⚪ Unverified"
-    )
-    source_names = []
-    links = []
-    pub_times = []
-    fetch_times = []
+    source_names: list[str] = []
+    links: list[str] = []
+    pub_times: list[str] = []
+    fetch_times: list[str] = []
     for a in articles:
         sn = a.get("source_name", "Unknown")
         if sn not in source_names:
@@ -204,23 +263,115 @@ def format_alert_message(
     pub_str = to_tz_str(min(pub_times) if pub_times else None, timezone_name, "%H:%M IST")
     fetch_str = to_tz_str(max(fetch_times) if fetch_times else None, timezone_name, "%H:%M IST")
 
-    # Simple mode keeps messages compact & crisp while keeping every Accuracy Contract field
-    if summary and format_mode != "simple":
-        lines = [header, headline, summary]
-    else:
-        lines = [header, headline]
+    use_summary = summary if (summary and eff_mode not in ("simple", "headline")) else ""
+    disclaimer_text = f"{info_icon} Information only, not investment advice." if (show_disclaimer and topic_slug in MONEY_TOPICS) else ""
 
-    if show_score_tier:
-        lines.append(f"{ver_icon}: {', '.join(source_names[:4])}")
-        lines.append(f"🕒 Published {pub_str} · fetched {fetch_str} · score {score}")
-    else:
-        lines.append(f"📰 Sources: {', '.join(source_names[:4])}")
-        lines.append(f"🕒 Published {pub_str} · fetched {fetch_str}")
+    if cfg.get("template_mode") == "custom" and (cfg.get("custom_template") or "").strip():
+        ver_label = f"{ver_icon}: {', '.join(source_names[:4])}" if source_names else ver_icon
+        return render_safe_template(
+            str(cfg["custom_template"]),
+            {
+                "brand": brand,
+                "level": level_badge,
+                "topic": topic_name,
+                "headline": headline,
+                "summary": use_summary,
+                "verification": ver_label,
+                "sources": ", ".join(source_names[:4]),
+                "published": pub_str,
+                "fetched": fetch_str,
+                "score": str(score),
+                "links": " | ".join(links[:max_links]),
+                "disclaimer": disclaimer_text,
+                "footer": custom_footer,
+            },
+        )
 
-    if links:
-        lines.append(f"🔗 {' | '.join(links[:3])}")
+    lines = [header, headline]
+    if use_summary:
+        lines.append(use_summary)
 
-    if topic_slug in MONEY_TOPICS:
-        lines.append("ℹ️ Information only, not investment advice.")
+    if show_ver or show_sources:
+        src_joined = ", ".join(source_names[:4])
+        if show_ver and show_score_tier:
+            lines.append(f"{ver_icon}: {src_joined}" if show_sources else ver_icon)
+        elif show_sources and src_joined:
+            prefix = "Sources:" if eff_emoji == "none" else "📰 Sources:"
+            lines.append(f"{prefix} {src_joined}")
+
+    if show_timestamps and show_score and show_score_tier:
+        lines.append(f"{clock_icon} {pub_str} · fetched {fetch_str} · score {score}")
+    elif show_timestamps:
+        lines.append(f"{clock_icon} {pub_str} · fetched {fetch_str}")
+    elif show_score and show_score_tier:
+        lines.append(f"Score {score}")
+
+    if show_links and links:
+        lines.append(f"{link_icon} {' | '.join(links[:max_links])}")
+
+    if disclaimer_text:
+        lines.append(disclaimer_text)
+
+    if custom_footer:
+        lines.append(custom_footer)
 
     return "\n".join(lines)
+
+
+def build_sample_alert_preview(
+    repo: Any,
+    tg_cfg: dict[str, Any] | None = None,
+) -> tuple[str, str]:
+    """Render an authentic Telegram alert preview using the latest real story or a curated sample."""
+    cfg = tg_cfg if tg_cfg is not None else (repo.get_setting("telegram_config", {}) or {})
+    tz_name = str(repo.get_setting("timezone", "Asia/Kolkata") or "Asia/Kolkata")
+    recent = repo.list_recent_articles(hours=168, limit=10)
+    picked = next((a for a in recent if a.get("verification_status") in ("confirmed", "developing")), None)
+    if picked is None and recent:
+        picked = recent[0]
+
+    if picked:
+        topics = []
+        try:
+            import json as _json
+            topics = _json.loads(picked.get("matched_topics_json") or "[]")
+        except Exception:
+            topics = []
+        topic_slug = topics[0] if topics else "gold-silver"
+        cat = repo.get_category(slug=topic_slug)
+        topic_name = cat["name"] if cat else topic_slug.replace("-", " ").title()
+        score = int(picked.get("importance_score") or 78)
+        level = "breaking" if score >= 75 else ("important" if score >= 50 else "normal")
+        text = format_alert_message(
+            headline=picked["title"],
+            summary=picked.get("summary") or picked["title"],
+            topic_name=topic_name,
+            topic_slug=topic_slug,
+            alert_level=level,
+            verification_status=picked.get("verification_status") or "confirmed",
+            articles=[picked],
+            score=score,
+            timezone_name=tz_name,
+            tg_cfg=cfg,
+        )
+        return text, f"Live preview using real ingested story #{picked['id']}"
+
+    sample_article = {
+        "source_name": "RBI Press Releases",
+        "url": "https://rbi.org.in/press-release/sample-repo-gold",
+        "published_at": None,
+        "fetched_at": None,
+    }
+    text = format_alert_message(
+        headline="RBI keeps repo rate unchanged at 6.25%; issues Sovereign Gold Bond schedule",
+        summary="The Monetary Policy Committee voted to retain the policy repo rate at 6.25% while outlining upcoming Sovereign Gold Bond redemption dates.",
+        topic_name="Gold & Silver",
+        topic_slug="gold-silver",
+        alert_level="breaking",
+        verification_status="confirmed",
+        articles=[sample_article],
+        score=87,
+        timezone_name=tz_name,
+        tg_cfg=cfg,
+    )
+    return text, "Preview using sample verified story (poll sources to preview live stories)"

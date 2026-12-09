@@ -1,51 +1,59 @@
 <!doctype html>
-<html lang="en" data-theme="{{ theme or 'dark' }}">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{% block title %}Control Center{% endblock %} · Taza Khabari</title>
+  <title>{% block title %}Control Desk{% endblock %} · Taza Khabari</title>
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/theme.css" />
   <script src="/static/htmx.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="/admin">
-        <img src="/static/logo.svg" alt="Taza Khabari" />
-        <div>
-          <span>Taza Khabari</span>
-          <span class="brand-sub">SACH. SABSE PEHLE.</span>
-        </div>
-      </a>
-      <button type="button" class="nav-toggle" onclick="toggleTkNav()">☰ Menu</button>
+  <div class="broadsheet">
+    <div class="top-rule-row">
+      <span>Editorial Control Desk</span>
+      <span>Sach. Sabse Pehle.</span>
+    </div>
+
+    <div class="editorial-nav-wrap">
+      <button type="button" class="nav-toggle" onclick="toggleTkNav()">Index / Menu</button>
       <nav id="tk-nav-links" class="nav-links">
-        <a class="nav-link {% if active_tab=='customize' %}active{% endif %}" href="/admin/customize">✨ Quick Customize</a>
+        <a class="nav-link {% if active_tab=='customize' %}active{% endif %}" href="/admin/customize">Telegram Studio</a>
         <a class="nav-link {% if active_tab=='overview' %}active{% endif %}" href="/admin">Overview</a>
-        <a class="nav-link {% if active_tab=='categories' %}active{% endif %}" href="/admin/categories">Categories</a>
+        <a class="nav-link {% if active_tab=='categories' %}active{% endif %}" href="/admin/categories">Topics</a>
         <a class="nav-link {% if active_tab=='rules' %}active{% endif %}" href="/admin/rules">Rules</a>
         <a class="nav-link {% if active_tab=='watchers' %}active{% endif %}" href="/admin/watchers">Watchers</a>
         <a class="nav-link {% if active_tab=='sources' %}active{% endif %}" href="/admin/sources">Sources</a>
-        <a class="nav-link {% if active_tab=='budget' %}active{% endif %}" href="/admin/budget">Budget</a>
-        <a class="nav-link {% if active_tab=='understands' %}active{% endif %}" href="/admin/understands">Understands Me</a>
+        <a class="nav-link {% if active_tab=='budget' %}active{% endif %}" href="/admin/budget">Digests</a>
+        <a class="nav-link {% if active_tab=='understands' %}active{% endif %}" href="/admin/understands">Intelligence</a>
         <a class="nav-link {% if active_tab=='settings' %}active{% endif %}" href="/admin/settings">Settings</a>
         <a class="nav-link {% if active_tab=='history' %}active{% endif %}" href="/admin/history">History</a>
-        <a class="nav-link" href="/">Dashboard ↗</a>
-        <button type="button" class="btn btn-sm" onclick="toggleTkTheme()" title="Toggle Light/Dark">🌓</button>
-        <form method="post" action="/admin/logout" style="display:inline;">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="btn btn-sm">Logout</button>
-        </form>
+        <a class="nav-link" href="/">Front Page &nearr;</a>
       </nav>
+      <form method="post" action="/admin/logout" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-sm">Logout</button>
+      </form>
     </div>
-  </header>
 
-  <main class="container">
-    {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
-    {% if error %}<div class="flash flash-err">{{ error }}</div>{% endif %}
-    {% block content %}{% endblock %}
-  </main>
+    <div class="masthead masthead-compact"><a href="/admin">Taza Khabari</a></div>
+    <hr class="double-rule" />
 
+    <div style="margin-top:16px;">
+      {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+      {% if error %}<div class="flash flash-err">{{ error }}</div>{% endif %}
+      {% block content %}{% endblock %}
+    </div>
+
+    <footer class="footer-rule-row">
+      <span class="footer-left">Control Desk · {{ admin_user or 'Owner' }}</span>
+      <span class="footer-center">Taza Khabari Broadsheet</span>
+      <span class="footer-right">Live Editorial Engine</span>
+    </footer>
+  </div>
   <script src="/static/app.js"></script>
 </body>
 </html>

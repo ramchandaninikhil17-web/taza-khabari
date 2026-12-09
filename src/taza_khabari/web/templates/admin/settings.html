@@ -1,9 +1,12 @@
 {% extends "admin/base.html" %}
 {% block title %}System Settings &amp; Channels{% endblock %}
 {% block content %}
-<div class="grid grid-2" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="card-title"><span>⚙️ Core System &amp; Accuracy Settings</span></div>
+<div class="eyebrow">Core Parameters · Encrypted Channels · Security &amp; 2FA</div>
+<h2 class="page-headline">System Settings &amp; Channels</h2>
+
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Core System &amp; Accuracy Settings</h3>
     <form method="post" action="/admin/settings/system/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
@@ -34,10 +37,9 @@
           </select>
         </div>
         <div>
-          <label>Theme</label>
+          <label>Edition Style</label>
           <select name="theme">
-            <option value="dark" {% if pub.get('theme','dark')=='dark' %}selected{% endif %}>Deep Navy Dark</option>
-            <option value="light" {% if pub.get('theme')=='light' %}selected{% endif %}>Light</option>
+            <option value="light" selected>Vintage Broadsheet (Cream &amp; Ink)</option>
           </select>
         </div>
       </div>
@@ -54,7 +56,7 @@
           </select>
         </div>
         <div><label>Gemini Model ID</label><input name="gemini_model" type="text" value="{{ pub.get('gemini_model', 'gemini-2.5-flash') }}" /></div>
-        <div><label>Gemini API Key (leave blank to keep)</label><input name="gemini_api_key" type="password" placeholder="{% if pub.get('gemini_api_key', {}).get('configured') %}Configured (encrypted){% else %}Not set{% endif %}" /></div>
+        <div><label>Gemini API Key (blank keeps existing)</label><input name="gemini_api_key" type="password" placeholder="{% if pub.get('gemini_api_key', {}).get('configured') %}Configured (encrypted){% else %}Not set{% endif %}" /></div>
       </div>
       <div class="form-row">
         <div><label>Ollama Base URL</label><input name="ollama_base_url" type="text" value="{{ pub.get('ollama_base_url', 'http://localhost:11434') }}" /></div>
@@ -66,18 +68,18 @@
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>🔐 Channel Credentials (Encrypted at Rest)</span></div>
-    <div id="channel-test-output" style="margin-bottom:0.75rem;"></div>
+  <div class="col-cell">
+    <h3 class="col-header">Channel Credentials (Encrypted at Rest)</h3>
+    <div id="channel-test-output" style="margin-bottom:10px;"></div>
     <form method="post" action="/admin/settings/channels/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="telegram_enabled" value="1" {% if telegram_enabled %}checked{% endif %} /> Enable Telegram</label>
+      <label class="check-row" style="margin-bottom:6px;"><input type="checkbox" name="telegram_enabled" value="1" {% if telegram_enabled %}checked{% endif %} /> Enable Telegram</label>
       <div class="form-row">
         <div><label>Telegram Bot Token (blank keeps existing)</label><input name="telegram_bot_token" type="password" placeholder="{% if pub.get('telegram_bot_token', {}).get('configured') %}Encrypted in DB{% else %}Not set{% endif %}" /></div>
         <div><label>Telegram Chat ID</label><input name="telegram_chat_id" type="password" placeholder="{% if pub.get('telegram_chat_id', {}).get('configured') %}Encrypted in DB{% else %}Not set{% endif %}" /></div>
       </div>
 
-      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="whatsapp_enabled" value="1" {% if whatsapp_enabled %}checked{% endif %} /> Enable WhatsApp (Official Meta Cloud API only)</label>
+      <label class="check-row" style="margin-bottom:6px;"><input type="checkbox" name="whatsapp_enabled" value="1" {% if whatsapp_enabled %}checked{% endif %} /> Enable WhatsApp (Official Meta Cloud API)</label>
       <div class="form-row">
         <div><label>Graph API Version</label><input name="whatsapp_api_version" type="text" value="{{ pub.get('whatsapp_api_version', 'v27.0') }}" /></div>
         <div><label>Phone Number ID</label><input name="whatsapp_phone_number_id" type="text" value="{{ pub.get('whatsapp_phone_number_id', '') }}" /></div>
@@ -90,7 +92,7 @@
         <div><label>Recipient Phone (e.g. 9198...)</label><input name="whatsapp_recipient_phone" type="text" value="{{ pub.get('whatsapp_recipient_phone', '') }}" /></div>
       </div>
 
-      <label class="check-row" style="margin-bottom:0.4rem;"><input type="checkbox" name="email_enabled" value="1" {% if email_enabled %}checked{% endif %} /> Enable Optional Email (SMTP)</label>
+      <label class="check-row" style="margin-bottom:6px;"><input type="checkbox" name="email_enabled" value="1" {% if email_enabled %}checked{% endif %} /> Enable Optional Email (SMTP)</label>
       <div class="form-row">
         <div><label>SMTP Host</label><input name="smtp_host" type="text" value="{{ pub.get('smtp_host', '') }}" /></div>
         <div><label>SMTP Port</label><input name="smtp_port" type="number" value="{{ pub.get('smtp_port', 587) }}" /></div>
@@ -104,20 +106,20 @@
       <button type="submit" class="btn btn-primary">Save Encrypted Credentials</button>
     </form>
 
-    <div class="flex" style="margin-top:0.85rem;">
+    <div class="flex" style="margin-top:12px;">
       {% for ch in ['telegram', 'whatsapp', 'webpush', 'email'] %}
       <form hx-post="/admin/settings/channels/{{ ch }}/test" hx-target="#channel-test-output" hx-swap="innerHTML">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button type="submit" class="btn btn-sm btn-gold">Test {{ ch | title }}</button>
+        <button type="submit" class="btn btn-sm">Test {{ ch | title }}</button>
       </form>
       {% endfor %}
     </div>
   </div>
-</div>
+</section>
 
-<div class="grid grid-2">
-  <div class="card">
-    <div class="card-title"><span>🔑 Change Admin Password</span></div>
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Change Admin Password</h3>
     <form method="post" action="/admin/settings/security/password">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field"><label>New Password (min 8 chars)</label><input name="new_password" type="password" minlength="8" required /></div>
@@ -125,11 +127,11 @@
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>📱 Optional TOTP 2FA</span></div>
+  <div class="col-cell">
+    <h3 class="col-header">Optional TOTP 2FA</h3>
     {% if user.totp_enabled %}
-      <p class="badge badge-green">2FA Enabled</p>
-      <form method="post" action="/admin/settings/security/totp/disable" style="margin-top:0.5rem;">
+      <p><span class="stamp stamp-solid">2FA Enabled</span></p>
+      <form method="post" action="/admin/settings/security/totp/disable" style="margin-top:8px;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button type="submit" class="btn btn-danger">Disable 2FA</button>
       </form>
@@ -138,7 +140,7 @@
       <form method="post" action="/admin/settings/security/totp/confirm">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="field"><label>Enter 6-Digit Code to Activate</label><input name="code" type="text" maxlength="6" required /></div>
-        <button type="submit" class="btn btn-gold">Confirm &amp; Enable 2FA</button>
+        <button type="submit" class="btn btn-primary">Confirm &amp; Enable 2FA</button>
       </form>
     {% else %}
       <p class="muted">Add an extra 6-digit authenticator code on login.</p>
@@ -148,5 +150,5 @@
       </form>
     {% endif %}
   </div>
-</div>
+</section>
 {% endblock %}

@@ -1,59 +1,291 @@
 {% extends "admin/base.html" %}
-{% block title %}Quick Customize{% endblock %}
+{% block title %}Telegram Studio &amp; Alert Customizer{% endblock %}
 {% block content %}
-<div class="card" style="margin-bottom:1rem;border-color:var(--cyan);">
-  <div class="card-title">
-    <span>✨ Simple News Customizer</span>
-    {% if cloud_sync_configured %}
-      <span class="badge badge-green">☁️ Cloud Sync Active</span>
-    {% else %}
-      <span class="badge badge-gold">💾 Local DB Mode</span>
-    {% endif %}
+<div class="eyebrow">Telegram Message Designer · Exact Alert Types · Live Wire Control</div>
+<h2 class="page-headline">Telegram &amp; News Customization Studio</h2>
+
+<section class="section-band">
+  <div class="flex between">
+    <div class="flex">
+      <span class="stamp {% if telegram_enabled %}stamp-solid{% endif %}">
+        Telegram: {{ 'CONNECTED & ACTIVE' if telegram_enabled else 'DISABLED / SETUP NEEDED' }}
+      </span>
+      <span class="stamp">
+        Storage: {{ 'CLOUD GIST SYNC' if cloud_sync_configured else 'LOCAL ENCRYPTED DB' }}
+      </span>
+      <span class="stamp stamp-muted">
+        Active Topics: {{ categories | selectattr('enabled') | list | length }}/{{ categories | length }}
+      </span>
+    </div>
+    <div class="flex">
+      <form hx-post="/admin/poll-now" hx-target="#studio-poll-out" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-primary">Poll Live Sources &amp; Prices Now</button>
+      </form>
+      <form hx-post="/admin/customize/telegram-health" hx-target="#studio-poll-out" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn">Check Bot Status</button>
+      </form>
+    </div>
   </div>
-  <p class="muted">Just 3 steps: pick your topics, pick simple message style, and connect Telegram. No technical setup required.</p>
-</div>
+  <div id="studio-poll-out" style="margin-top:10px;"></div>
+</section>
 
 {% if pending %}
-<div class="card" style="margin-bottom:1rem;border-color:var(--gold);">
-  <div class="card-title"><span>⏳ Confirm Your New Rule</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Pending Rule Confirmations</h3>
+    <span class="stamp stamp-solid">{{ pending | length }} Waiting</span>
+  </div>
   {% for p in pending %}
-  <div style="padding:0.75rem;border:1px solid var(--border);border-radius:8px;margin-bottom:0.65rem;background:var(--bg-elev);">
-    <pre style="white-space:pre-wrap;margin:0 0 0.5rem;">{{ p.plain_summary }}</pre>
+  <div class="story-item">
+    <pre class="tg-preview-box" style="margin-bottom:8px;">{{ p.plain_summary }}</pre>
     <div class="flex">
       <form method="post" action="/admin/understands/confirm/{{ p.id }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="action" value="confirm" />
-        <button type="submit" class="btn btn-gold">✅ Confirm &amp; Save</button>
+        <button type="submit" class="btn btn-primary btn-sm">Confirm &amp; Save</button>
       </form>
       <form method="post" action="/admin/understands/confirm/{{ p.id }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="action" value="reject" />
-        <button type="submit" class="btn btn-danger">Discard</button>
+        <button type="submit" class="btn btn-danger btn-sm">Discard</button>
       </form>
     </div>
   </div>
   {% endfor %}
-</div>
+</section>
 {% endif %}
 
-<div class="grid grid-2" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="card-title"><span>1️⃣ Tick The News Topics You Want</span></div>
-    <form method="post" action="/admin/customize/topics-batch" style="margin-bottom:0.85rem;">
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">1. Message Format &amp; Exact Alert Types</h3>
+    <form id="tg-studio-form" method="post" action="/admin/customize/telegram-studio">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <div class="grid grid-2" style="margin-bottom:0.85rem;">
-        {% for cat in categories %}
-        <label class="check-row" style="padding:0.45rem 0.6rem;border:1px solid var(--border);border-radius:8px;background:{% if cat.enabled %}var(--cyan-soft){% else %}transparent{% endif %};">
-          <input type="checkbox" name="enabled_ids" value="{{ cat.id }}" {% if cat.enabled %}checked{% endif %} />
-          <span>{{ cat.emoji }} {{ cat.name }}</span>
-        </label>
-        {% endfor %}
+      <input type="hidden" name="filter_events_submitted" value="1" />
+
+      <div class="form-row">
+        <div>
+          <label>Telegram Header Brand</label>
+          <input name="header_brand" type="text" value="{{ tg_cfg.header_brand }}" placeholder="TAZA KHABARI" />
+        </div>
+        <div>
+          <label>Summary Detail</label>
+          <select name="summary_mode">
+            <option value="headline" {% if tg_cfg.summary_mode=='headline' %}selected{% endif %}>Headline Only (Ultra Short)</option>
+            <option value="simple" {% if tg_cfg.summary_mode=='simple' %}selected{% endif %}>Simple (Headline + Verified Meta)</option>
+            <option value="short" {% if tg_cfg.summary_mode=='short' %}selected{% endif %}>Short (1-2 Sentence Summary)</option>
+            <option value="full" {% if tg_cfg.summary_mode=='full' %}selected{% endif %}>Detailed (Full Factual Abstract)</option>
+          </select>
+        </div>
       </div>
-      <button type="submit" class="btn btn-primary">💾 Save My Topics</button>
+
+      <div class="form-row">
+        <div>
+          <label>Alert Language</label>
+          <select name="language">
+            <option value="en" {% if tg_cfg.language=='en' %}selected{% endif %}>English</option>
+            <option value="hi" {% if tg_cfg.language=='hi' %}selected{% endif %}>Hindi (Devanagari)</option>
+            <option value="hinglish" {% if tg_cfg.language=='hinglish' %}selected{% endif %}>Hinglish</option>
+          </select>
+        </div>
+        <div>
+          <label>Emoji Style</label>
+          <select name="emoji_style">
+            <option value="standard" {% if tg_cfg.emoji_style=='standard' %}selected{% endif %}>Standard (Icons &amp; Badges)</option>
+            <option value="minimal" {% if tg_cfg.emoji_style=='minimal' %}selected{% endif %}>Minimal (Clean Labels)</option>
+            <option value="none" {% if tg_cfg.emoji_style=='none' %}selected{% endif %}>No Emojis (Pure Editorial Text)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Which Exact Alert Types to Send to Telegram</label>
+        {% set lvls = tg_cfg.alert_levels or ['breaking', 'important', 'normal'] %}
+        <div class="check-grid">
+          <div class="check-cell {% if 'breaking' in lvls %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="alert_levels" value="breaking" {% if 'breaking' in lvls %}checked{% endif %} /> Breaking Alerts (Score 75+)</label>
+          </div>
+          <div class="check-cell {% if 'important' in lvls %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="alert_levels" value="important" {% if 'important' in lvls %}checked{% endif %} /> Important Alerts (Score 50-74)</label>
+          </div>
+          <div class="check-cell {% if 'normal' in lvls %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="alert_levels" value="normal" {% if 'normal' in lvls %}checked{% endif %} /> Normal Updates (Score 30-49)</label>
+          </div>
+          <div class="check-cell {% if tg_cfg.allow_price_alerts %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="allow_price_alerts" value="1" {% if tg_cfg.allow_price_alerts %}checked{% endif %} /> Live Price &amp; Bullion Triggers</label>
+          </div>
+          <div class="check-cell {% if tg_cfg.allow_digest_alerts %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="allow_digest_alerts" value="1" {% if tg_cfg.allow_digest_alerts %}checked{% endif %} /> Scheduled Daily Digests</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label>Verification Strictness</label>
+          <select name="verification_mode">
+            <option value="confirmed_and_developing" {% if verification_mode=='confirmed_and_developing' %}selected{% endif %}>Confirmed + Developing (if rule allows)</option>
+            <option value="confirmed_only" {% if verification_mode=='confirmed_only' %}selected{% endif %}>Strict Confirmed Only (Tier-1 or 2+ Tier-2)</option>
+          </select>
+        </div>
+        <div>
+          <label>Max Alerts / Hour</label>
+          <input name="max_alerts_per_hour" type="number" min="1" max="200" value="{{ max_alerts_per_hour }}" />
+        </div>
+        <div>
+          <label>Max Alerts / Day</label>
+          <input name="max_alerts_per_day" type="number" min="1" max="500" value="{{ max_alerts_per_day }}" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Filter Specific Event Types (Leave All Unchecked to Allow Every Event Type)</label>
+        <div class="check-grid">
+          {% for ev_code, ev_label in event_type_choices %}
+          <div class="check-cell {% if ev_code in allowed_event_types %}is-on{% endif %}">
+            <label class="check-row"><input type="checkbox" name="allowed_event_types" value="{{ ev_code }}" {% if ev_code in allowed_event_types %}checked{% endif %} /> {{ ev_label }}</label>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Global Ignore / Exclude Keywords (comma-separated — blocked across all topics)</label>
+        <input name="global_excludes" type="text" value="{{ global_excludes }}" placeholder="e.g. celebrity, gossip, horoscope, clickbait" />
+      </div>
+
+      <div class="field">
+        <label>Include These Fields in Every Telegram Message</label>
+        <div class="check-grid">
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_level_badge" value="1" {% if tg_cfg.show_level_badge %}checked{% endif %} /> Alert Badge (Breaking/Important)</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_topic" value="1" {% if tg_cfg.show_topic %}checked{% endif %} /> Topic Name</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_verification" value="1" {% if tg_cfg.show_verification %}checked{% endif %} /> Verification Status</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_sources" value="1" {% if tg_cfg.show_sources %}checked{% endif %} /> Source Names</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_timestamps" value="1" {% if tg_cfg.show_timestamps %}checked{% endif %} /> Published &amp; Fetched IST</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_score" value="1" {% if tg_cfg.show_score %}checked{% endif %} /> Importance Score</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_links" value="1" {% if tg_cfg.show_links %}checked{% endif %} /> Source URL Links</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="show_disclaimer" value="1" {% if tg_cfg.show_disclaimer %}checked{% endif %} /> Financial Notice</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="include_inline_buttons" value="1" {% if tg_cfg.include_inline_buttons %}checked{% endif %} /> Interactive Feedback Buttons</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="disable_web_page_preview" value="1" {% if tg_cfg.disable_web_page_preview %}checked{% endif %} /> Hide Link Web Preview</label></div>
+          <div class="check-cell"><label class="check-row"><input type="checkbox" name="silent_normal_alerts" value="1" {% if tg_cfg.silent_normal_alerts %}checked{% endif %} /> Silent Normal Updates</label></div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label>Max Links per Alert (1-5)</label>
+          <input name="max_links" type="number" min="1" max="5" value="{{ tg_cfg.max_links }}" />
+        </div>
+        <div>
+          <label>Custom Footer Note (optional)</label>
+          <input name="custom_footer" type="text" value="{{ tg_cfg.custom_footer }}" placeholder="e.g. Desk Dispatch · Verified Only" />
+        </div>
+      </div>
+
+      <details style="margin-bottom:14px;">
+        <summary class="story-meta" style="cursor:pointer;">Advanced: Custom Telegram Message Layout Template</summary>
+        <div style="margin-top:8px;">
+          <div class="field">
+            <label>Template Mode</label>
+            <select name="template_mode">
+              <option value="structured" {% if tg_cfg.template_mode!='custom' %}selected{% endif %}>Structured Builder (Use checkboxes above)</option>
+              <option value="custom" {% if tg_cfg.template_mode=='custom' %}selected{% endif %}>Custom Placeholder Template</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Custom Template ({brand}, {level}, {topic}, {headline}, {summary}, {verification}, {sources}, {published}, {fetched}, {score}, {links}, {disclaimer}, {footer})</label>
+            <textarea name="custom_template" rows="5" placeholder="[{brand}] {level} | {topic}&#10;{headline}&#10;{summary}&#10;{verification} ({published})&#10;{links}">{{ tg_cfg.custom_template }}</textarea>
+          </div>
+        </div>
+      </details>
+
+      <div class="flex">
+        <button type="submit" class="btn btn-primary">Save Telegram Studio &amp; Alert Rules</button>
+        <button type="button" class="btn" hx-post="/admin/customize/preview-telegram" hx-include="#tg-studio-form" hx-target="#server-preview-wrap" hx-swap="innerHTML">Verify Server Preview</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-cell">
+    <h3 class="col-header">2. Live Telegram Message Preview</h3>
+    <p class="muted">{{ preview_note }}</p>
+    <div id="server-preview-wrap">
+      <pre id="tg-live-preview"
+           class="tg-preview-box"
+           data-headline="RBI keeps repo rate unchanged at 6.25%; issues Sovereign Gold Bond schedule"
+           data-summary="The Monetary Policy Committee voted to retain the policy repo rate at 6.25% while outlining upcoming Sovereign Gold Bond redemption dates."
+           data-topic="Gold &amp; Silver"
+           data-source="RBI Press Releases"
+           data-url="https://rbi.org.in/press-release/sample-repo-gold"
+           data-score="87">{{ preview_text }}</pre>
+    </div>
+
+    <div id="tg-btn-preview" class="tg-inline-preview" style="display:{% if tg_cfg.include_inline_buttons %}grid{% else %}none{% endif %};">
+      <span class="tg-inline-key">Thumbs Up</span>
+      <span class="tg-inline-key">Thumbs Down</span>
+      <span class="tg-inline-key">+ More</span>
+      <span class="tg-inline-key">- Less</span>
+      <span class="tg-inline-key">Mute Src</span>
+      <span class="tg-inline-key">Wrong Cat</span>
+      <span class="tg-inline-key">Snooze 1h</span>
+      <span class="tg-inline-key">Why / Sources</span>
+    </div>
+
+    <div class="flex" style="margin-top:12px;">
+      <button type="button" class="btn btn-primary" hx-post="/admin/customize/send-preview" hx-include="#tg-studio-form" hx-target="#send-preview-out" hx-swap="innerHTML">Send Preview to Telegram Now</button>
+      <a href="/admin/rules" class="btn">Per-Topic Rules &rarr;</a>
+    </div>
+    <div id="send-preview-out" style="margin-top:10px;"></div>
+
+    <hr class="hairline-rule" style="margin:20px 0;" />
+
+    <h3 class="col-header">Send Custom Broadcast to Telegram</h3>
+    <form hx-post="/admin/customize/send-preview" hx-target="#send-preview-out" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field">
+        <textarea name="custom_broadcast" rows="3" placeholder="Write any custom announcement or alert to send directly to your Telegram chat..."></textarea>
+      </div>
+      <button type="submit" class="btn">Send Custom Message</button>
     </form>
 
-    <hr style="border:0;border-top:1px solid var(--border);margin:0.85rem 0;" />
-    <div class="card-title"><span>➕ Or Add Your Own Custom Topic</span></div>
+    {% if recent_articles %}
+    <hr class="hairline-rule" style="margin:20px 0;" />
+    <h3 class="col-header">Push Verified Wire Story Now</h3>
+    {% for art in recent_articles[:4] %}
+    <div class="story-item">
+      <div class="story-meta">[{{ art.verification_status | upper }} · SCORE {{ art.importance_score }}] · {{ art.source_name }}</div>
+      <div class="story-title">{{ art.title }}</div>
+      <form hx-post="/admin/articles/{{ art.id }}/push-telegram" hx-target="#send-preview-out" hx-swap="innerHTML" style="margin-top:6px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-sm">Push This Story to Telegram</button>
+      </form>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+</section>
+
+<section class="columns-2" style="margin-top:10px;">
+  <div class="col-cell">
+    <h3 class="col-header">3. Select Topics You Want</h3>
+    <form method="post" action="/admin/customize/topics-batch" style="margin-bottom:16px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="check-grid" style="margin-bottom:12px;">
+        {% for cat in categories %}
+        <div class="check-cell {% if cat.enabled %}is-on{% endif %}">
+          <label class="check-row">
+            <input type="checkbox" name="enabled_ids" value="{{ cat.id }}" {% if cat.enabled %}checked{% endif %} />
+            <span>{{ cat.name }}</span>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="btn btn-primary">Save Active Topics</button>
+    </form>
+
+    <hr class="hairline-rule" style="margin:16px 0;" />
+    <h3 class="col-header">Add Custom Topic</h3>
     <form method="post" action="/admin/customize/quick-topic">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
@@ -61,81 +293,57 @@
         <div><label>Emoji</label><input name="emoji" type="text" value="📰" /></div>
       </div>
       <div class="field"><label>Keywords to Watch (comma-separated)</label><input name="keywords" type="text" placeholder="e.g. isro, rocket, gaganyaan" required /></div>
-      <button type="submit" class="btn btn-gold">Create &amp; Turn ON</button>
+      <button type="submit" class="btn">Create &amp; Enable Topic</button>
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>2️⃣ Bot Message Style &amp; Plain-English Request</span></div>
-    <form method="post" action="/admin/customize/message-style" style="margin-bottom:1rem;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <div class="form-row">
-        <div>
-          <label>Bot Message Style</label>
-          <select name="bot_message_style">
-            <option value="simple" {% if bot_message_style=='simple' %}selected{% endif %}>Simple (Short &amp; Clean — Recommended)</option>
-            <option value="detailed" {% if bot_message_style=='detailed' %}selected{% endif %}>Detailed (Includes extra summary)</option>
-          </select>
-        </div>
-        <div style="display:flex;align-items:end;">
-          <button type="submit" class="btn btn-gold">Save Style</button>
-        </div>
-      </div>
-    </form>
-    <div style="padding:0.75rem;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);margin-bottom:1rem;">
-      <div class="muted" style="margin-bottom:0.3rem;">What your Telegram bot message looks like:</div>
-      <pre style="margin:0;white-space:pre-wrap;font-size:0.8rem;">💎 TAZA KHABARI | 🔴 BREAKING | Gold &amp; Silver
-RBI keeps repo rate unchanged at 6.25%
-✅ Confirmed by: RBI Press Releases
-🕒 Published 14:32 IST · fetched 14:33 IST · score 87
-🔗 https://rbi.org.in/...
-ℹ️ Information only, not investment advice.</pre>
-    </div>
-
-    <div class="card-title"><span>💬 Tell Me In Plain Words What You Want</span></div>
-    <form method="post" action="/admin/customize/quick-nl">
+  <div class="col-cell">
+    <h3 class="col-header">4. Plain-English Rule Builder</h3>
+    <p class="muted">Describe what you want in ordinary words (topics, price % thresholds, daily digests, or words to ignore).</p>
+    <form method="post" action="/admin/customize/quick-nl" style="margin-bottom:18px;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
-        <textarea name="sentence" rows="3" placeholder="Example: Tell me immediately if gold moves 1% in an hour or RBI changes repo rate. Ignore gossip." required></textarea>
+        <textarea name="sentence" rows="3" placeholder="Example: Tell me immediately if RBI changes repo rate or gold moves 1% in an hour; send a daily 8 am digest of budget news; ignore gossip." required></textarea>
       </div>
-      <label class="check-row" style="margin-bottom:0.65rem;">
-        <input type="checkbox" name="apply_now" value="1" checked /> Save immediately (no extra confirm step)
+      <label class="check-row" style="margin-bottom:10px;">
+        <input type="checkbox" name="apply_now" value="1" checked /> Save immediately (or uncheck to review first)
       </label>
-      <button type="submit" class="btn btn-primary">Apply My Request</button>
+      <button type="submit" class="btn btn-primary">Apply Plain-English Rule</button>
     </form>
-  </div>
-</div>
 
-<div class="card">
-  <div class="card-title"><span>3️⃣ Connect Telegram &amp; Optional Cloud Save</span></div>
-  <div id="cust-test-out" style="margin-bottom:0.65rem;"></div>
-  <form method="post" action="/admin/settings/channels/save" style="margin-bottom:0.85rem;">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <label class="check-row" style="margin-bottom:0.5rem;">
-      <input type="checkbox" name="telegram_enabled" value="1" {% if telegram_enabled %}checked{% endif %} /> Enable Telegram Bot Alerts
-    </label>
-    <div class="form-row">
-      <div><label>Bot Token (from @BotFather)</label><input name="telegram_bot_token" type="password" placeholder="{% if pub.get('telegram_bot_token', {}).get('configured') %}Saved (encrypted){% else %}Paste Bot Token{% endif %}" /></div>
-      <div><label>Your Chat ID (from @userinfobot)</label><input name="telegram_chat_id" type="password" placeholder="{% if pub.get('telegram_chat_id', {}).get('configured') %}Saved (encrypted){% else %}Paste Chat ID{% endif %}" /></div>
-    </div>
-    <button type="submit" class="btn btn-primary">Save Telegram Settings</button>
-  </form>
-  <div class="flex" style="margin-bottom:0.85rem;">
-    <form hx-post="/admin/settings/channels/telegram/test" hx-target="#cust-test-out" hx-swap="innerHTML">
+    <hr class="hairline-rule" style="margin:16px 0;" />
+
+    <h3 class="col-header">5. Connect Telegram &amp; Cloud Sync</h3>
+    <div id="cust-test-out" style="margin-bottom:10px;"></div>
+    <form method="post" action="/admin/customize/telegram-credentials" style="margin-bottom:10px;">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="btn btn-gold">Send Test Message to Telegram</button>
-    </form>
-  </div>
-  <details>
-    <summary class="muted" style="cursor:pointer;">☁️ Optional: Auto-Save Settings to Private GitHub Gist (for free Render restarts)</summary>
-    <form method="post" action="/admin/customize/cloud-sync" style="margin-top:0.6rem;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label class="check-row" style="margin-bottom:8px;">
+        <input type="checkbox" name="telegram_enabled" value="1" {% if telegram_enabled %}checked{% endif %} /> Enable Telegram Bot Alerts
+      </label>
       <div class="form-row">
-        <div><label>GitHub Gist Token (creates a private Gist automatically)</label><input name="github_token" type="password" placeholder="ghp_... (optional)" /></div>
-        <div><label>Existing Gist ID (leave blank to auto-create)</label><input name="github_gist_id" type="text" placeholder="Optional" /></div>
+        <div><label>Bot Token (from @BotFather)</label><input name="telegram_bot_token" type="password" placeholder="{% if pub.get('telegram_bot_token', {}).get('configured') %}Saved (encrypted){% else %}Paste Bot Token{% endif %}" /></div>
+        <div><label>Your Chat ID (from @userinfobot)</label><input name="telegram_chat_id" type="password" placeholder="{% if pub.get('telegram_chat_id', {}).get('configured') %}Saved (encrypted){% else %}Paste Chat ID{% endif %}" /></div>
       </div>
-      <button type="submit" class="btn btn-sm">Save &amp; Sync Now</button>
+      <div class="flex">
+        <button type="submit" class="btn btn-primary">Save Telegram Credentials</button>
+      </div>
     </form>
-  </details>
-</div>
+    <form hx-post="/admin/settings/channels/telegram/test" hx-target="#cust-test-out" hx-swap="innerHTML" style="margin-bottom:14px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-sm">Send Quick Test Ping</button>
+    </form>
+
+    <details>
+      <summary class="story-meta" style="cursor:pointer;">Optional: Auto-Save Settings to Private GitHub Gist</summary>
+      <form method="post" action="/admin/customize/cloud-sync" style="margin-top:10px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row">
+          <div><label>GitHub Gist Token</label><input name="github_token" type="password" placeholder="ghp_... (optional)" /></div>
+          <div><label>Existing Gist ID (blank auto-creates)</label><input name="github_gist_id" type="text" placeholder="Optional" /></div>
+        </div>
+        <button type="submit" class="btn btn-sm">Save &amp; Sync Now</button>
+      </form>
+    </details>
+  </div>
+</section>
 {% endblock %}

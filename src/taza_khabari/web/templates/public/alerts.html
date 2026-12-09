@@ -1,30 +1,35 @@
 {% extends "public/base.html" %}
-{% block title %}Alert History{% endblock %}
+{% block title %}Alert Log{% endblock %}
+{% block page_num %}Page III · Alert Log{% endblock %}
 {% block content %}
-<div class="card">
-  <div class="card-title"><span>🔔 Dispatched &amp; Queued Alert History</span></div>
+<h2 class="page-headline">Dispatched &amp; Queued Alert Ledger</h2>
+<div class="eyebrow">Full Telegram Audit Trail · Explainable Routing</div>
+
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Alert History ({{ alerts | length }})</h3>
+    <a href="/admin/customize" class="btn btn-sm">Customize Format</a>
+  </div>
   {% if not alerts %}
     <p class="muted">No alerts dispatched yet.</p>
   {% else %}
-  <div class="grid">
     {% for a in alerts %}
-    <div style="border:1px solid var(--border);border-radius:8px;padding:0.8rem;background:var(--bg-elev);">
-      <div class="flex between" style="margin-bottom:0.35rem;">
-        <div>
-          <span class="badge {% if a.alert_level=='breaking' %}badge-red{% else %}badge-cyan{% endif %}">{{ a.alert_level | upper }}</span>
-          <span class="badge badge-gold">{{ a.topic_slug or 'system' }}</span>
-          <span class="badge badge-muted">{{ a.status }}</span>
+    <div class="story-item">
+      <div class="flex between" style="margin-bottom:6px;">
+        <div class="flex">
+          <span class="stamp {% if a.alert_level=='breaking' %}stamp-solid{% endif %}">{{ a.alert_level | upper }}</span>
+          <span class="stamp">{{ a.topic_slug or 'system' }}</span>
+          <span class="stamp stamp-muted">{{ a.status | upper }}</span>
         </div>
-        <span class="muted">{{ a.created_at | to_ist }}</span>
+        <span class="story-meta">{{ a.created_at | to_ist }}</span>
       </div>
-      <pre style="white-space:pre-wrap;margin:0.35rem 0;">{{ a.body_text }}</pre>
-      <details>
-        <summary class="muted" style="cursor:pointer;">Why this alert was sent</summary>
-        <pre class="muted" style="white-space:pre-wrap;">{{ a.explanation }}</pre>
+      <pre class="tg-preview-box" style="margin:6px 0;">{{ a.body_text }}</pre>
+      <details style="margin-top:6px;">
+        <summary class="story-meta" style="cursor:pointer;">Audit Trail: Why this alert was generated</summary>
+        <pre class="muted" style="white-space:pre-wrap;margin-top:6px;">{{ a.explanation }}</pre>
       </details>
     </div>
     {% endfor %}
-  </div>
   {% endif %}
-</div>
+</section>
 {% endblock %}

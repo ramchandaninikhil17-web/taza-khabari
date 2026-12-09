@@ -1,14 +1,14 @@
-<div class="card" style="border-color:{% if ok %}var(--green){% else %}var(--red){% endif %};">
-  <div class="flex between" style="margin-bottom:0.5rem;">
+<div class="tg-preview-box">
+  <div class="flex between" style="margin-bottom:6px;">
     <strong>Test Result: {{ source.name }}</strong>
     {% if ok %}
-      <span class="badge badge-green">HTTP {{ status_code }} · {{ latency_ms }}ms · {{ items | length }} sample(s)</span>
+      <span class="stamp stamp-solid">HTTP {{ status_code }} · {{ latency_ms }}ms · {{ items | length }} sample(s)</span>
     {% else %}
-      <span class="badge badge-red">FAILED ({{ error or '0 items parsed' }})</span>
+      <span class="stamp">FAILED ({{ error or '0 items parsed' }})</span>
     {% endif %}
   </div>
   {% if items %}
-  <ul style="margin:0;padding-left:1.2rem;">
+  <ul style="margin:0;padding-left:18px;">
     {% for it in items %}
     <li>{{ it.title }} <span class="muted">({{ it.published_at | to_ist }})</span></li>
     {% endfor %}

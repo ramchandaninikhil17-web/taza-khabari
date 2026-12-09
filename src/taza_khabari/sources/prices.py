@@ -361,14 +361,73 @@ def evaluate_numeric_triggers(
         label = series.get("label") or "Verified multi-provider price"
         providers_str = ", ".join(f"{k}: {v:,.2f}" for k, v in tick.provider_values.items())
         headline = f"{series['name']}: {tick.value:,.2f} {tick.unit} ({triggered_reason})"
-        body = (
-            f"💎 TAZA KHABARI | 🔴 BREAKING | {series['name']}\n"
-            f"{headline}\n"
-            f"📊 Label: {label}\n"
-            f"✅ Cross-checked ({providers_str}; spread {tick.discrepancy_pct:.2f}%)\n"
-            f"🕒 Observed {ist_str}\n"
-            f"ℹ️ Information only, not investment advice."
-        )
+        tg_cfg = repo.get_setting("telegram_config", {}) or {}
+        channels = list(trig.get("channels", ["telegram"]))
+        if tg_cfg.get("allow_price_alerts") is False and "telegram" in channels:
+            channels = [c for c in channels if c != "telegram"]
+        if not channels:
+            continue
+
+        brand = str(tg_cfg.get("header_brand") or "TAZA KHABARI").strip()
+        eff_emoji = str(tg_cfg.get("emoji_style") or "standard")
+        custom_footer = str(tg_cfg.get("custom_footer") or "").strip()
+        show_disclaimer = bool(tg_cfg.get("show_disclaimer", True))
+        custom_tpl = str(trig.get("template") or "").strip()
+        if custom_tpl:
+            from taza_khabari.pipeline.summarize import render_safe_template
+
+            body = render_safe_template(
+                custom_tpl,
+                {
+                    "brand": brand,
+                    "series": series["name"],
+                    "value": f"{tick.value:,.2f}",
+                    "unit": tick.unit,
+                    "reason": triggered_reason,
+                    "label": label,
+                    "providers": providers_str,
+                    "spread": f"{tick.discrepancy_pct:.2f}%",
+                    "time": ist_str,
+                    "footer": custom_footer,
+                },
+            )
+        else:
+            if eff_emoji == "none":
+                hdr = f"{brand} | BREAKING | {series['name']}"
+                lines = [
+                    hdr,
+                    headline,
+                    f"Label: {label}",
+                    f"Cross-checked ({providers_str}; spread {tick.discrepancy_pct:.2f}%)",
+                    f"Observed {ist_str}",
+                ]
+                if show_disclaimer:
+                    lines.append("Note: Information only, not investment advice.")
+            elif eff_emoji == "minimal":
+                hdr = f"💎 {brand} | BREAKING | {series['name']}"
+                lines = [
+                    hdr,
+                    headline,
+                    f"Label: {label}",
+                    f"✅ Cross-checked ({providers_str}; spread {tick.discrepancy_pct:.2f}%)",
+                    f"🕒 Observed {ist_str}",
+                ]
+                if show_disclaimer:
+                    lines.append("ℹ️ Information only, not investment advice.")
+            else:
+                lines = [
+                    f"💎 {brand} | 🔴 BREAKING | {series['name']}",
+                    headline,
+                    f"📊 Label: {label}",
+                    f"✅ Cross-checked ({providers_str}; spread {tick.discrepancy_pct:.2f}%)",
+                    f"🕒 Observed {ist_str}",
+                ]
+                if show_disclaimer:
+                    lines.append("ℹ️ Information only, not investment advice.")
+            if custom_footer:
+                lines.append(custom_footer)
+            body = "\n".join(lines)
+
         dedupe_key = f"trig:{trig['id']}:{now.strftime('%Y%m%d%H%M')}:{round(tick.value, 2)}"
         explanation = {
             "kind": "numeric_trigger",
@@ -390,7 +449,7 @@ def evaluate_numeric_triggers(
                 "headline": headline,
                 "body_text": body,
                 "explanation": explanation,
-                "channels": trig.get("channels", ["telegram"]),
+                "channels": channels,
                 "status": "pending",
             }
         )

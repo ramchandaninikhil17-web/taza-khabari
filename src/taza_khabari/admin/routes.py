@@ -26,6 +26,7 @@ from taza_khabari.channels.commands import build_digest_text
 from taza_khabari.config import now_utc, to_tz_str
 from taza_khabari.db.crypto import generate_totp_secret, totp_provisioning_uri, verify_totp
 from taza_khabari.monitoring.cloud_sync import push_state_to_gist
+from taza_khabari.pipeline.summarize import build_sample_alert_preview, format_alert_message
 from taza_khabari.rules.backtest import run_backtest
 from taza_khabari.rules.export_import import (
     export_config_json,
@@ -41,6 +42,7 @@ from taza_khabari.rules.nl_builder import (
     reject_pending_confirmation,
 )
 from taza_khabari.rules.teach import propose_rule_from_example
+from taza_khabari.sources.catalogue import DEFAULT_TELEGRAM_CONFIG
 from taza_khabari.sources.parsers import parse_json_api, parse_page_watch, parse_rss_or_atom
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "web" / "templates"
@@ -64,12 +66,11 @@ def _ctx(request: Request, active_tab: str, **extra: Any) -> dict[str, Any]:
     st = _state(request)
     sess = getattr(request.state, "admin_session", None)
     csrf = make_csrf_token(sess, st.settings.app_secret) if sess else ""
-    theme = st.repo.get_setting("theme", "dark") or "dark"
     return {
         "request": request,
         "active_tab": active_tab,
         "csrf_token": csrf,
-        "theme": theme,
+        "theme": "light",
         "admin_user": sess.get("sub") if sess else "",
         "flash": request.query_params.get("flash", ""),
         "error": request.query_params.get("error", ""),
@@ -170,6 +171,59 @@ def logout_submit(request: Request, csrf_token: str = Form("")):
 
 # ---- Overview & Live Preview ----
 
+EVENT_TYPE_CHOICES: list[tuple[str, str]] = [
+    ("rate_decision", "Rate Decisions (RBI / Fed / MPC)"),
+    ("duty_tax_change", "Duty, Customs & GST Tax"),
+    ("price_spike", "Price Spikes & Record Highs"),
+    ("price_crash", "Price Crashes & Sell-offs"),
+    ("disaster_alert", "Disasters & IMD / NDMA Alerts"),
+    ("policy_announcement", "Policy & Exam Notifications"),
+    ("regulation", "SEBI & Regulatory Circulars"),
+    ("merger_ipo", "IPOs, Listings & Mergers"),
+    ("company_results", "Corporate Earnings & Results"),
+    ("election_result", "Elections & Polling"),
+    ("war_ceasefire", "Conflicts & Geopolitics"),
+    ("strike", "Strikes & Shutdowns"),
+]
+
+
+def _merged_tg_cfg(repo) -> dict[str, Any]:
+    saved = repo.get_setting("telegram_config", {}) or {}
+    return {**DEFAULT_TELEGRAM_CONFIG, **saved}
+
+
+def _tg_cfg_from_form(form_data: Any, base: dict[str, Any] | None = None) -> dict[str, Any]:
+    cur = dict(base or DEFAULT_TELEGRAM_CONFIG)
+    levels = [x for x in form_data.getlist("alert_levels") if x in ("breaking", "important", "normal")]
+    cur["header_brand"] = str(form_data.get("header_brand") or "TAZA KHABARI").strip() or "TAZA KHABARI"
+    cur["alert_levels"] = levels or ["breaking"]
+    cur["allow_price_alerts"] = form_data.get("allow_price_alerts") in ("1", "on", "true")
+    cur["allow_digest_alerts"] = form_data.get("allow_digest_alerts") in ("1", "on", "true")
+    cur["verification_mode"] = str(form_data.get("verification_mode") or "confirmed_and_developing")
+    cur["summary_mode"] = str(form_data.get("summary_mode") or "simple")
+    cur["language"] = str(form_data.get("language") or "en")
+    cur["emoji_style"] = str(form_data.get("emoji_style") or "standard")
+    cur["show_level_badge"] = form_data.get("show_level_badge") in ("1", "on", "true")
+    cur["show_topic"] = form_data.get("show_topic") in ("1", "on", "true")
+    cur["show_verification"] = form_data.get("show_verification") in ("1", "on", "true")
+    cur["show_sources"] = form_data.get("show_sources") in ("1", "on", "true")
+    cur["show_timestamps"] = form_data.get("show_timestamps") in ("1", "on", "true")
+    cur["show_score"] = form_data.get("show_score") in ("1", "on", "true")
+    cur["show_links"] = form_data.get("show_links") in ("1", "on", "true")
+    try:
+        cur["max_links"] = max(1, min(5, int(form_data.get("max_links") or 3)))
+    except ValueError:
+        cur["max_links"] = 3
+    cur["show_disclaimer"] = form_data.get("show_disclaimer") in ("1", "on", "true")
+    cur["include_inline_buttons"] = form_data.get("include_inline_buttons") in ("1", "on", "true")
+    cur["disable_web_page_preview"] = form_data.get("disable_web_page_preview") in ("1", "on", "true")
+    cur["silent_normal_alerts"] = form_data.get("silent_normal_alerts") in ("1", "on", "true")
+    cur["custom_footer"] = str(form_data.get("custom_footer") or "").strip()
+    cur["template_mode"] = "custom" if form_data.get("template_mode") == "custom" else "structured"
+    cur["custom_template"] = str(form_data.get("custom_template") or "").strip()
+    return cur
+
+
 @router.get("/customize", response_class=HTMLResponse)
 def customize_page(request: Request):
     if not _require_admin(request):
@@ -179,6 +233,14 @@ def customize_page(request: Request):
     for p in pending:
         p["payload"] = json.loads(p["payload_json"] or "{}")
     sync_ok = bool(st.settings.github_sync_token and st.settings.github_sync_gist_id)
+    tg_cfg = _merged_tg_cfg(st.repo)
+    preview_text, preview_note = build_sample_alert_preview(st.repo, tg_cfg)
+    global_excludes = st.repo.get_setting("global_exclude_keywords", []) or []
+    allowed_events = st.repo.get_setting("allowed_event_types", []) or []
+    recent_articles = [
+        a for a in st.repo.list_recent_articles(hours=72, limit=25)
+        if a.get("verification_status") in ("confirmed", "developing")
+    ][:8]
     return templates.TemplateResponse(
         request,
         "admin/customize.html",
@@ -186,7 +248,20 @@ def customize_page(request: Request):
             request,
             "customize",
             categories=st.repo.list_categories(),
+            rules=st.repo.list_rules(),
+            triggers=st.repo.list_numeric_triggers(),
+            series=st.repo.list_numeric_series(),
             pending=pending,
+            tg_cfg=tg_cfg,
+            preview_text=preview_text,
+            preview_note=preview_note,
+            global_excludes=", ".join(global_excludes),
+            allowed_event_types=allowed_events,
+            event_type_choices=EVENT_TYPE_CHOICES,
+            verification_mode=st.repo.get_setting("verification_mode", tg_cfg.get("verification_mode", "confirmed_and_developing")),
+            recent_articles=recent_articles,
+            max_alerts_per_hour=st.repo.get_setting("max_alerts_per_hour", 10),
+            max_alerts_per_day=st.repo.get_setting("max_alerts_per_day", 40),
             bot_message_style=st.repo.get_setting("bot_message_style", "simple"),
             telegram_enabled=bool(st.repo.get_setting("telegram_enabled", st.settings.telegram_enabled)),
             pub=st.repo.get_all_public_settings(),
@@ -194,6 +269,109 @@ def customize_page(request: Request):
             last_sync_bucket=st.repo.get_setting("_last_gist_sync_min", ""),
         ),
     )
+
+
+@router.post("/customize/telegram-credentials")
+def customize_telegram_credentials(
+    request: Request,
+    csrf_token: str = Form(...),
+    telegram_enabled: str = Form(""),
+    telegram_bot_token: str = Form(""),
+    telegram_chat_id: str = Form(""),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    st.repo.set_setting("telegram_enabled", telegram_enabled in ("1", "on", "true"), actor="admin:customize")
+    if telegram_bot_token.strip():
+        st.repo.set_setting("telegram_bot_token", telegram_bot_token.strip(), is_secret=True, actor="admin:customize")
+    if telegram_chat_id.strip():
+        st.repo.set_setting("telegram_chat_id", telegram_chat_id.strip(), is_secret=True, actor="admin:customize")
+    return _redirect("/admin/customize", flash="Telegram credentials saved & encrypted.")
+
+
+@router.post("/customize/telegram-health", response_class=HTMLResponse)
+async def customize_telegram_health(request: Request, csrf_token: str = Form(...)):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    ok, msg = await st.telegram.health_check()
+    cls = "flash" if ok else "flash flash-err"
+    txt = f"Connected to Telegram Bot {msg}" if ok else f"Telegram connection check failed: {msg}"
+    return HTMLResponse(f"<div class='{cls}'>{txt}</div>")
+
+
+@router.post("/customize/telegram-studio")
+async def customize_telegram_studio(request: Request):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf_token") or ""), st.settings.app_secret)
+    tg_cfg = _tg_cfg_from_form(form, _merged_tg_cfg(st.repo))
+    st.repo.set_setting("telegram_config", tg_cfg, actor="admin:customize")
+    st.repo.set_setting("verification_mode", tg_cfg["verification_mode"], actor="admin:customize")
+    st.repo.set_setting("language", tg_cfg["language"], actor="admin:customize")
+    st.repo.set_setting(
+        "bot_message_style",
+        "detailed" if tg_cfg["summary_mode"] in ("short", "full") else "simple",
+        actor="admin:customize",
+    )
+    if "global_excludes" in form:
+        st.repo.set_setting("global_exclude_keywords", _csv_list(str(form.get("global_excludes") or "")), actor="admin:customize")
+    if form.get("filter_events_submitted") == "1":
+        ev_list = [str(x) for x in form.getlist("allowed_event_types") if str(x).strip()]
+        st.repo.set_setting("allowed_event_types", ev_list, actor="admin:customize")
+    if form.get("max_alerts_per_hour") and str(form.get("max_alerts_per_hour")).isdigit():
+        st.repo.set_setting("max_alerts_per_hour", int(form.get("max_alerts_per_hour")), actor="admin:customize")
+    if form.get("max_alerts_per_day") and str(form.get("max_alerts_per_day")).isdigit():
+        st.repo.set_setting("max_alerts_per_day", int(form.get("max_alerts_per_day")), actor="admin:customize")
+    st.repo.save_config_snapshot("Updated Telegram Studio & alert-type filters", actor="admin:customize")
+    if request.headers.get("HX-Request"):
+        preview_text, preview_note = build_sample_alert_preview(st.repo, tg_cfg)
+        return HTMLResponse(
+            f"<div class='flash'>Saved Telegram Studio settings!</div>"
+            f"<pre class='tg-preview-box'>{preview_text}</pre>"
+            f"<div class='muted'>{preview_note}</div>"
+        )
+    return _redirect("/admin/customize", flash="Saved Telegram Studio & exact alert-type filters!")
+
+
+@router.post("/customize/preview-telegram", response_class=HTMLResponse)
+async def customize_preview_telegram(request: Request):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf_token") or ""), st.settings.app_secret)
+    tg_cfg = _tg_cfg_from_form(form, _merged_tg_cfg(st.repo))
+    preview_text, preview_note = build_sample_alert_preview(st.repo, tg_cfg)
+    import html as _html
+    return HTMLResponse(
+        f"<pre class='tg-preview-box'>{_html.escape(preview_text)}</pre>"
+        f"<div class='muted' style='margin-top:0.35rem;'>{_html.escape(preview_note)}</div>"
+    )
+
+
+@router.post("/customize/send-preview", response_class=HTMLResponse)
+async def customize_send_preview(request: Request):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    form = await request.form()
+    verify_csrf(request, str(form.get("csrf_token") or ""), st.settings.app_secret)
+    custom_msg = str(form.get("custom_broadcast") or "").strip()
+    if custom_msg:
+        res = await st.telegram.send_text(custom_msg)
+    else:
+        tg_cfg = _tg_cfg_from_form(form, _merged_tg_cfg(st.repo)) if "header_brand" in form else _merged_tg_cfg(st.repo)
+        preview_text, _ = build_sample_alert_preview(st.repo, tg_cfg)
+        res = await st.telegram.send_text(preview_text)
+    if res.ok:
+        return HTMLResponse(f"<div class='flash'>Sent to Telegram successfully (Message ID {res.external_id or 'ok'}).</div>")
+    return HTMLResponse(f"<div class='flash flash-err'>Telegram send failed: {res.error}</div>")
 
 
 @router.post("/customize/topics-batch")
@@ -346,10 +524,117 @@ def overview_page(request: Request):
             healthy_sources=sum(1 for s in srcs if s["enabled"] and not s["last_error"]),
             alerts=alerts,
             alerts_24h=st.repo.count_sent_alerts(hours=24),
+            articles_24h=len(st.repo.list_recent_articles(hours=24, limit=200)),
+            tg_enabled=st.telegram.is_enabled(),
             mute_until=mute_until,
             ai_enabled=bool(st.repo.get_setting("ai_enabled", False)),
         ),
     )
+
+
+@router.post("/poll-now")
+async def admin_poll_now(
+    request: Request,
+    csrf_token: str = Form(...),
+    next_url: str = Form("/admin"),
+):
+    if not _require_admin(request):
+        if request.headers.get("HX-Request"):
+            return HTMLResponse("Unauthorized", status_code=401)
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+
+    price_res = await st.engine.poll_due_series(force=True)
+    src_res = await st.engine.poll_due_sources(force=True)
+    flushed = await st.dispatcher.flush_pending()
+    if price_res:
+        st.publish_event("prices", {"updated": len(price_res)})
+    if src_res:
+        st.publish_event("feed", {"polled": len(src_res)})
+    if flushed:
+        st.publish_event("alerts", {"dispatched": len(flushed)})
+
+    ok_sources = sum(1 for r in src_res if r.get("ok"))
+    new_arts = sum(int(r.get("new_articles") or 0) for r in src_res)
+    msg = (
+        f"Live Poll Complete: {ok_sources}/{len(src_res)} sources responded, "
+        f"{new_arts} new stories ingested, {len(price_res)} price series updated, "
+        f"{len(flushed)} alert(s) dispatched."
+    )
+    if request.headers.get("HX-Request"):
+        return HTMLResponse(f"<div class='flash'>{msg}</div>")
+    safe_next = next_url if next_url.startswith("/") else "/admin"
+    return _redirect(safe_next, flash=msg)
+
+
+@router.post("/articles/{article_id}/push-telegram")
+async def admin_push_article_telegram(
+    request: Request,
+    article_id: int,
+    csrf_token: str = Form(...),
+    next_url: str = Form("/feed"),
+):
+    if not _require_admin(request):
+        if request.headers.get("HX-Request"):
+            return HTMLResponse("Unauthorized", status_code=401)
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    art = st.repo.fetch_one("SELECT * FROM articles WHERE id = ?", (article_id,))
+    if not art:
+        if request.headers.get("HX-Request"):
+            return HTMLResponse("<div class='flash flash-err'>Article not found.</div>")
+        return _redirect(next_url, error="Article not found.")
+
+    topics = json.loads(art.get("matched_topics_json") or "[]")
+    topic_slug = topics[0] if topics else "general"
+    cat = st.repo.get_category(slug=topic_slug)
+    topic_name = cat["name"] if cat else topic_slug.replace("-", " ").title()
+    score = int(art.get("importance_score") or 60)
+    level = "breaking" if score >= 75 else ("important" if score >= 50 else "normal")
+    tg_cfg = _merged_tg_cfg(st.repo)
+    body_text = format_alert_message(
+        headline=art["title"],
+        summary=art.get("summary") or "",
+        topic_name=topic_name,
+        topic_slug=topic_slug,
+        alert_level=level,
+        verification_status=art.get("verification_status") or "developing",
+        articles=[art],
+        score=score,
+        timezone_name=str(st.repo.get_setting("timezone", st.settings.app_timezone) or "Asia/Kolkata"),
+        tg_cfg=tg_cfg,
+    )
+    res = await st.telegram.send_text(body_text)
+    if request.headers.get("HX-Request"):
+        cls = "flash" if res.ok else "flash flash-err"
+        txt = f"Pushed story #{article_id} to Telegram ({res.external_id or 'sent'})." if res.ok else f"Failed: {res.error}"
+        return HTMLResponse(f"<div class='{cls}'>{txt}</div>")
+    if res.ok:
+        return _redirect(next_url, flash=f"Pushed story #{article_id} to Telegram.")
+    return _redirect(next_url, error=f"Telegram send failed: {res.error}")
+
+
+@router.post("/alerts/{alert_id}/dispatch")
+async def admin_dispatch_alert_now(
+    request: Request,
+    alert_id: int,
+    csrf_token: str = Form(...),
+    next_url: str = Form("/admin"),
+):
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=303)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    alert = st.repo.get_alert(alert_id)
+    if not alert:
+        return _redirect(next_url, error=f"Alert #{alert_id} not found.")
+    res = await st.telegram.send_alert(alert)
+    if res.ok:
+        st.repo.mark_alert_status(alert_id, "sent")
+        return _redirect(next_url, flash=f"Alert #{alert_id} delivered to Telegram.")
+    return _redirect(next_url, error=f"Telegram delivery failed: {res.error}")
 
 
 @router.post("/preview", response_class=HTMLResponse)
@@ -512,6 +797,7 @@ def rule_save(
     event_weights_json: str = Form("{}"),
     override: str = Form("none"),
     channels: list[str] = Form(["telegram"]),
+    alert_levels: list[str] = Form(["breaking", "important", "normal"]),
     mode: str = Form("instant"),
     cooldown_sec: int = Form(300),
     daily_cap: int = Form(20),
@@ -564,6 +850,7 @@ def rule_save(
             },
             "delivery": {
                 "channels": channels or ["telegram"],
+                "alert_levels": [lv for lv in alert_levels if lv in ("breaking", "important", "normal")] or ["breaking", "important", "normal"],
                 "mode": mode,
                 "cooldown_sec": cooldown_sec,
                 "daily_cap": daily_cap,
@@ -895,7 +1182,20 @@ def digest_preview(request: Request, csrf_token: str = Form(...)):
     st = _state(request)
     verify_csrf(request, csrf_token, st.settings.app_secret)
     txt = build_digest_text(st.repo)
-    return HTMLResponse(f"<pre class='card'>{txt}</pre>")
+    return HTMLResponse(f"<pre class='tg-preview-box'>{txt}</pre>")
+
+
+@router.post("/budget/digest/send-now", response_class=HTMLResponse)
+async def digest_send_now(request: Request, csrf_token: str = Form(...)):
+    if not _require_admin(request):
+        return HTMLResponse("Unauthorized", status_code=401)
+    st = _state(request)
+    verify_csrf(request, csrf_token, st.settings.app_secret)
+    txt = build_digest_text(st.repo)
+    res = await st.telegram.send_text(txt)
+    if res.ok:
+        return HTMLResponse(f"<div class='flash'>Digest sent to Telegram ({res.external_id or 'ok'}).</div>")
+    return HTMLResponse(f"<div class='flash flash-err'>Digest send failed: {res.error}</div>")
 
 
 # ---- Understands Me (Interview, NL Rule Builder, Teach, Feedback Learning, Dry-Run, Why) ----
@@ -1130,21 +1430,21 @@ def settings_channels_save(
     telegram_enabled: str = Form(""),
     telegram_bot_token: str = Form(""),
     telegram_chat_id: str = Form(""),
-    whatsapp_enabled: str = Form(""),
-    whatsapp_api_version: str = Form("v27.0"),
+    whatsapp_enabled: str | None = Form(None),
+    whatsapp_api_version: str | None = Form(None),
     whatsapp_access_token: str = Form(""),
-    whatsapp_phone_number_id: str = Form(""),
-    whatsapp_business_account_id: str = Form(""),
+    whatsapp_phone_number_id: str | None = Form(None),
+    whatsapp_business_account_id: str | None = Form(None),
     whatsapp_app_secret: str = Form(""),
     whatsapp_verify_token: str = Form(""),
-    whatsapp_recipient_phone: str = Form(""),
-    email_enabled: str = Form(""),
-    smtp_host: str = Form(""),
-    smtp_port: int = Form(587),
-    smtp_username: str = Form(""),
+    whatsapp_recipient_phone: str | None = Form(None),
+    email_enabled: str | None = Form(None),
+    smtp_host: str | None = Form(None),
+    smtp_port: int | None = Form(None),
+    smtp_username: str | None = Form(None),
     smtp_password: str = Form(""),
-    smtp_from: str = Form(""),
-    smtp_to: str = Form(""),
+    smtp_from: str | None = Form(None),
+    smtp_to: str | None = Form(None),
 ):
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=303)
@@ -1152,17 +1452,30 @@ def settings_channels_save(
     verify_csrf(request, csrf_token, st.settings.app_secret)
 
     st.repo.set_setting("telegram_enabled", telegram_enabled in ("1", "on", "true"), actor="admin")
-    st.repo.set_setting("whatsapp_enabled", whatsapp_enabled in ("1", "on", "true"), actor="admin")
-    st.repo.set_setting("whatsapp_api_version", whatsapp_api_version.strip(), actor="admin")
-    st.repo.set_setting("whatsapp_phone_number_id", whatsapp_phone_number_id.strip(), actor="admin")
-    st.repo.set_setting("whatsapp_business_account_id", whatsapp_business_account_id.strip(), actor="admin")
-    st.repo.set_setting("whatsapp_recipient_phone", whatsapp_recipient_phone.strip(), actor="admin")
-    st.repo.set_setting("email_enabled", email_enabled in ("1", "on", "true"), actor="admin")
-    st.repo.set_setting("smtp_host", smtp_host.strip(), actor="admin")
-    st.repo.set_setting("smtp_port", smtp_port, actor="admin")
-    st.repo.set_setting("smtp_username", smtp_username.strip(), actor="admin")
-    st.repo.set_setting("smtp_from", smtp_from.strip(), actor="admin")
-    st.repo.set_setting("smtp_to", smtp_to.strip(), actor="admin")
+    # Only update WhatsApp / Email settings if those sections were submitted (preserves credentials on partial posts)
+    if whatsapp_api_version is not None or whatsapp_phone_number_id is not None or whatsapp_enabled is not None:
+        st.repo.set_setting("whatsapp_enabled", (whatsapp_enabled or "") in ("1", "on", "true"), actor="admin")
+        if whatsapp_api_version is not None:
+            st.repo.set_setting("whatsapp_api_version", whatsapp_api_version.strip(), actor="admin")
+        if whatsapp_phone_number_id is not None:
+            st.repo.set_setting("whatsapp_phone_number_id", whatsapp_phone_number_id.strip(), actor="admin")
+        if whatsapp_business_account_id is not None:
+            st.repo.set_setting("whatsapp_business_account_id", whatsapp_business_account_id.strip(), actor="admin")
+        if whatsapp_recipient_phone is not None:
+            st.repo.set_setting("whatsapp_recipient_phone", whatsapp_recipient_phone.strip(), actor="admin")
+
+    if smtp_host is not None or smtp_port is not None or email_enabled is not None:
+        st.repo.set_setting("email_enabled", (email_enabled or "") in ("1", "on", "true"), actor="admin")
+        if smtp_host is not None:
+            st.repo.set_setting("smtp_host", smtp_host.strip(), actor="admin")
+        if smtp_port is not None:
+            st.repo.set_setting("smtp_port", smtp_port, actor="admin")
+        if smtp_username is not None:
+            st.repo.set_setting("smtp_username", smtp_username.strip(), actor="admin")
+        if smtp_from is not None:
+            st.repo.set_setting("smtp_from", smtp_from.strip(), actor="admin")
+        if smtp_to is not None:
+            st.repo.set_setting("smtp_to", smtp_to.strip(), actor="admin")
 
     for skey, sval in [
         ("telegram_bot_token", telegram_bot_token),

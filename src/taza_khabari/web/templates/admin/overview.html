@@ -1,32 +1,50 @@
 {% extends "admin/base.html" %}
-{% block title %}Overview{% endblock %}
+{% block title %}Control Desk Overview{% endblock %}
 {% block content %}
-<div class="grid grid-4" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="muted">Active Topics</div>
-    <div class="price-val">{{ categories | selectattr("enabled") | list | length }} / {{ categories | length }}</div>
+<div class="eyebrow">Live Operations · Simulator · Topic Switches</div>
+
+<div class="metrics-strip">
+  <div class="metric-cell">
+    <div class="story-meta">Active Topics</div>
+    <div class="metric-num">{{ categories | selectattr("enabled") | list | length }} / {{ categories | length }}</div>
   </div>
-  <div class="card">
-    <div class="muted">Healthy Sources</div>
-    <div class="price-val" style="color:var(--cyan);">{{ healthy_sources }} / {{ sources | length }}</div>
+  <div class="metric-cell">
+    <div class="story-meta">Healthy Sources</div>
+    <div class="metric-num">{{ healthy_sources }} / {{ sources | length }}</div>
   </div>
-  <div class="card">
-    <div class="muted">Alerts Sent (24h)</div>
-    <div class="price-val" style="color:var(--green);">{{ alerts_24h }}</div>
+  <div class="metric-cell">
+    <div class="story-meta">Alerts / Stories (24h)</div>
+    <div class="metric-num">{{ alerts_24h }} / {{ articles_24h | default(0) }}</div>
   </div>
-  <div class="card">
-    <div class="muted">AI Helper Mode</div>
-    <div style="font-size:1.25rem;font-weight:700;margin-top:0.25rem;">
-      {% if ai_enabled %}<span class="badge badge-cyan">AI ON</span>{% else %}<span class="badge badge-gold">Rules Only (100% Independent)</span>{% endif %}
+  <div class="metric-cell">
+    <div class="story-meta">Engine Mode</div>
+    <div class="metric-num" style="font-size:1.35rem;padding-top:6px;">
+      {% if ai_enabled %}AI + RULES{% else %}100% RULES{% endif %}
     </div>
   </div>
 </div>
 
-<div class="grid grid-2">
-  <div class="card">
-    <div class="card-title">
-      <span>🧪 Live Preview (Test Any Headline Before Saving)</span>
+<section class="section-band">
+  <div class="flex between">
+    <div class="flex">
+      <span class="stamp {% if tg_enabled %}stamp-solid{% endif %}">Telegram: {{ 'ON' if tg_enabled else 'OFF' }}</span>
+      <span class="stamp stamp-muted">Mute: {{ mute_until or 'None' }}</span>
     </div>
+    <div class="flex">
+      <form hx-post="/admin/poll-now" hx-target="#overview-poll-out" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="btn btn-primary">Poll Live Sources &amp; Prices Now</button>
+      </form>
+      <a href="/admin/customize" class="btn">Open Telegram Studio &rarr;</a>
+    </div>
+  </div>
+  <div id="overview-poll-out" style="margin-top:10px;"></div>
+</section>
+
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Live Headline Simulator</h3>
+    <p class="muted">Test how any headline is classified, scored, and routed before saving rules.</p>
     <form hx-post="/admin/preview" hx-target="#preview-output" hx-swap="innerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
@@ -47,52 +65,59 @@
           </select>
         </div>
       </div>
-      <button type="submit" class="btn btn-primary">Preview Classification &amp; Routing</button>
+      <button type="submit" class="btn btn-primary">Simulate Routing</button>
     </form>
-    <div id="preview-output" style="margin-top:0.85rem;"></div>
+    <div id="preview-output" style="margin-top:12px;"></div>
   </div>
 
-  <div class="card">
-    <div class="card-title">
-      <span>⚡ Quick Topic Switches</span>
+  <div class="col-cell">
+    <div class="section-header">
+      <h3 class="col-header" style="margin:0;">Quick Topic Switches</h3>
       <a href="/admin/categories" class="btn btn-sm">Edit Tree</a>
     </div>
-    <div class="grid grid-2">
+    <div class="check-grid">
       {% for cat in categories %}
-      <div class="flex between" style="padding:0.45rem 0.6rem;border:1px solid var(--border);border-radius:8px;">
-        <span>{{ cat.emoji }} {{ cat.name }}</span>
+      <div class="flex between check-cell {% if cat.enabled %}is-on{% endif %}">
+        <span style="font-size:0.88rem;font-weight:600;">{{ cat.name }}</span>
         {% include "admin/_cat_toggle_btn.html" %}
       </div>
       {% endfor %}
     </div>
   </div>
-</div>
+</section>
 
-<div class="card" style="margin-top:1rem;">
-  <div class="card-title">
-    <span>🔔 Recent Alerts</span>
-    <span class="muted">Mute: {{ mute_until or 'None' }}</span>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Recent Alerts</h3>
+    <a href="/alerts" class="btn btn-sm">Full Alert Log &rarr;</a>
   </div>
   {% if not alerts %}
-  <p class="muted">No alerts recorded yet. Run a poll or test via Live Preview.</p>
+    <p class="muted">No alerts recorded yet. Click "Poll Live Sources &amp; Prices Now" above or test via Live Headline Simulator.</p>
   {% else %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>ID</th><th>Level</th><th>Topic</th><th>Headline</th><th>Status</th><th>Time</th></tr></thead>
+      <thead><tr><th>ID</th><th>Level</th><th>Topic</th><th>Headline</th><th>Status</th><th>Time</th><th>Action</th></tr></thead>
       <tbody>
       {% for a in alerts %}
       <tr>
         <td>#{{ a.id }}</td>
-        <td><span class="badge {% if a.alert_level=='breaking' %}badge-red{% else %}badge-cyan{% endif %}">{{ a.alert_level }}</span></td>
-        <td>{{ a.topic_slug }}</td>
+        <td><span class="stamp {% if a.alert_level=='breaking' %}stamp-solid{% endif %}">{{ a.alert_level | upper }}</span></td>
+        <td><code>{{ a.topic_slug }}</code></td>
         <td>{{ a.headline }}</td>
-        <td>{{ a.status }}</td>
+        <td><span class="stamp stamp-muted">{{ a.status | upper }}</span></td>
         <td class="muted">{{ a.created_at | to_ist }}</td>
+        <td>
+          <form method="post" action="/admin/alerts/{{ a.id }}/dispatch" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="next_url" value="/admin" />
+            <button type="submit" class="btn btn-sm">Send Now</button>
+          </form>
+        </td>
       </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% endif %}
-</div>
+</section>
 {% endblock %}

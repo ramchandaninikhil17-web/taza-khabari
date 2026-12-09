@@ -87,6 +87,9 @@ class AlertDispatcher:
         today_str = now_ist.strftime("%Y-%m-%d")
         hhmm = now_ist.strftime("%H:%M")
 
+        tg_cfg = self.repo.get_setting("telegram_config", {}) or {}
+        allow_tg_digest = tg_cfg.get("allow_digest_alerts", True)
+
         schedules = self.repo.fetch_all("SELECT * FROM digest_schedule WHERE enabled = 1")
         sent_count = 0
         for sched in schedules:
@@ -97,6 +100,8 @@ class AlertDispatcher:
             text = build_digest_text(self.repo, sched.get("topic_slug"))
             channels = json.loads(sched["channels_json"] or '["telegram"]')
             for ch in channels:
+                if ch == "telegram" and allow_tg_digest is False:
+                    continue
                 adapter = self.adapters.get(ch)
                 if adapter and adapter.is_enabled():
                     await adapter.send_text(text)

@@ -12,8 +12,8 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from taza_khabari.admin.auth import get_current_admin
-from taza_khabari.config import to_tz_str
+from taza_khabari.admin.auth import get_current_admin, make_csrf_token
+from taza_khabari.config import IST, now_utc, to_tz_str
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -89,10 +89,14 @@ def _get_price_cards(repo) -> list[dict[str, Any]]:
 
 def _pub_ctx(request: Request, active_tab: str, **extra: Any) -> dict[str, Any]:
     st = _state(request)
+    sess = get_current_admin(request, st.settings.app_secret)
+    csrf = make_csrf_token(sess, st.settings.app_secret) if sess else ""
     return {
         "request": request,
         "active_tab": active_tab,
-        "theme": st.repo.get_setting("theme", "dark") or "dark",
+        "theme": "light",
+        "is_admin": bool(sess),
+        "csrf_token": csrf,
         **extra,
     }
 
@@ -127,11 +131,35 @@ def public_home(request: Request):
         c for c in st.repo.list_recent_clusters(hours=72, limit=30)
         if c["verification_status"] in ("confirmed", "developing")
     ][:12]
-    cats = {c["slug"]: c for c in st.repo.list_categories()}
+    all_cats = st.repo.list_categories()
+    cats = {c["slug"]: c for c in all_cats}
+    active_cats = [c for c in all_cats if c["enabled"]]
+    sources = st.repo.list_sources()
+    healthy_sources = sum(1 for s in sources if s["enabled"] and not s["last_error"])
+    recent_alerts = st.repo.list_alerts(limit=5)
+    lead_cluster = sorted(clusters, key=lambda x: (x.get("importance_score", 0), x.get("updated_at", "")), reverse=True)[0] if clusters else None
+    today_ist = now_utc().astimezone(IST).strftime("%d %b %Y").upper()
+    tg_cfg = st.repo.get_setting("telegram_config", {}) or {}
     return templates.TemplateResponse(
         request,
         "public/home.html",
-        _pub_ctx(request, "home", price_cards=cards, clusters=clusters, categories=cats),
+        _pub_ctx(
+            request,
+            "home",
+            price_cards=cards,
+            clusters=clusters,
+            lead_cluster=lead_cluster,
+            categories=cats,
+            active_categories=active_cats,
+            total_categories=len(all_cats),
+            healthy_sources=healthy_sources,
+            total_sources=len(sources),
+            recent_alerts=recent_alerts,
+            alerts_24h=st.repo.count_sent_alerts(hours=24),
+            today_ist=today_ist,
+            tg_enabled=st.telegram.is_enabled(),
+            tg_cfg=tg_cfg,
+        ),
     )
 
 

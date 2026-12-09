@@ -7,6 +7,32 @@ from typing import Any
 from taza_khabari.config import Settings
 from taza_khabari.db.repository import Repository
 
+DEFAULT_TELEGRAM_CONFIG: dict[str, Any] = {
+    "header_brand": "TAZA KHABARI",
+    "alert_levels": ["breaking", "important", "normal"],
+    "allow_price_alerts": True,
+    "allow_digest_alerts": True,
+    "verification_mode": "confirmed_and_developing",  # confirmed_only | confirmed_and_developing
+    "summary_mode": "simple",  # headline | simple | short | full
+    "language": "en",  # en | hi | hinglish
+    "emoji_style": "standard",  # standard | minimal | none
+    "show_level_badge": True,
+    "show_topic": True,
+    "show_verification": True,
+    "show_sources": True,
+    "show_timestamps": True,
+    "show_score": True,
+    "show_links": True,
+    "max_links": 3,
+    "show_disclaimer": True,
+    "include_inline_buttons": True,
+    "disable_web_page_preview": True,
+    "silent_normal_alerts": False,
+    "custom_footer": "",
+    "template_mode": "structured",  # structured | custom
+    "custom_template": "",
+}
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "timezone": "Asia/Kolkata",
     "language": "en",
@@ -19,7 +45,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "backup_schedule_ist": "02:30",
     "public_dashboard_mode": "public",  # public | password | off
     "bot_message_style": "simple",  # simple | detailed
-    "theme": "dark",
+    "telegram_config": dict(DEFAULT_TELEGRAM_CONFIG),
+    "global_exclude_keywords": [],
+    "allowed_event_types": [],
+    "verification_mode": "confirmed_and_developing",
+    "theme": "light",
     "ai_enabled": False,
     "ai_provider": "gemini",
     "gemini_model": "gemini-2.5-flash",

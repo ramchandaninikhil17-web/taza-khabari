@@ -1,23 +1,38 @@
 {% extends "public/base.html" %}
-{% block title %}Accuracy Methodology{% endblock %}
+{% block title %}Methodology{% endblock %}
+{% block page_num %}Page V · Methodology{% endblock %}
 {% block content %}
-<div class="card">
-  <div class="card-title"><span>📐 Accuracy &amp; Verification Methodology</span></div>
-  <h3>1. Source Tiers</h3>
-  <ul>
-    <li><strong>Tier 1 (Official Regulators &amp; Benchmarks):</strong> RBI, SEBI, BSE Notices, IMD, NDMA Sachet, US Federal Reserve, IBJA, World Gold Council, GST Council, NTA.</li>
-    <li><strong>Tier 2 (Established Newsrooms):</strong> Economic Times, Mint, Hindu BusinessLine, The Hindu, Indian Express, NDTV, Zee Business, Hindustan Times, Times of India, BBC, Al Jazeera, ESPNcricinfo, TechCrunch.</li>
-    <li><strong>Tier 3 (Discovery Only):</strong> Aggregators and discovery feeds. <strong>Never trigger alerts alone.</strong></li>
-  </ul>
-  <h3>2. Verification States</h3>
-  <ul>
-    <li><strong>✅ CONFIRMED:</strong> At least 1 Tier-1 source, OR at least <strong>{{ tier2_req }}</strong> independent Tier-2 domains. Syndicated wire copies (e.g. PTI / Reuters / ANI) count only ONCE. Politics and geopolitics always require cross-outlet confirmation.</li>
-    <li><strong>🟡 DEVELOPING:</strong> Single Tier-2 domain. Only pushed if explicitly allowed by a topic rule, and labelled clearly.</li>
-    <li><strong>⚪ UNVERIFIED:</strong> Tier-3 only, rumour/opinion pieces, or disagreeing numbers. Stored for search, never pushed.</li>
-  </ul>
-  <h3>3. Numeric Price Cross-Checking</h3>
-  <p>Prices are fetched from at least 2 independent providers and must agree within <strong>{{ tolerance_pct }}%</strong> tolerance before triggering any alert. International spot estimates (XAU/USD × USD/INR) are always clearly separated from the official <strong>IBJA benchmark</strong>.</p>
-  <h3>4. Zero Hallucinated Numbers</h3>
-  <p>Every summary is verified via regex so no number can appear unless it came verbatim from fetched source text. All financial updates carry: <em>"Information only, not investment advice."</em></p>
-</div>
+<h2 class="page-headline">Accuracy &amp; Verification Methodology</h2>
+<div class="eyebrow">Zero Hallucinated Numbers · Cross-Checked Markets · Rule Transparency</div>
+
+<section class="columns-2">
+  <article class="col-cell">
+    <h3 class="col-header">1. Source Tier System</h3>
+    <div class="col-body">
+      <p><strong>Tier 1 (Official Regulators &amp; Benchmarks):</strong> RBI, SEBI, BSE Notices, IMD, NDMA Sachet, US Federal Reserve, IBJA, World Gold Council, GST Council, and NTA.</p>
+      <p><strong>Tier 2 (Established Newsrooms):</strong> Economic Times, Mint, Hindu BusinessLine, The Hindu, Indian Express, NDTV, Zee Business, Hindustan Times, Times of India, BBC, Al Jazeera, ESPNcricinfo, and TechCrunch.</p>
+      <p><strong>Tier 3 (Discovery Only):</strong> Aggregators and discovery feeds. These are stored for search and never trigger alerts alone.</p>
+    </div>
+
+    <h3 class="col-header" style="margin-top:20px;">2. Verification States</h3>
+    <div class="col-body">
+      <p><strong>CONFIRMED:</strong> Backed by at least one Tier-1 official source, or at least <strong>{{ tier2_req }}</strong> independent Tier-2 domains. Syndicated wire copies (such as PTI, Reuters, or ANI) count only once. Politics and geopolitics always require cross-outlet confirmation.</p>
+      <p><strong>DEVELOPING:</strong> Reported by a single Tier-2 domain. Dispatched only when explicitly permitted by your rule and labelled clearly.</p>
+      <p><strong>UNVERIFIED:</strong> Tier-3 only, opinion/rumour pieces, or disagreeing figures. Retained in the searchable archive and never pushed.</p>
+    </div>
+  </article>
+
+  <article class="col-cell">
+    <h3 class="col-header">3. Price Cross-Checking</h3>
+    <div class="col-body">
+      <p>Bullion, currency, and benchmark figures are polled from at least two independent providers and must agree within <strong>{{ tolerance_pct }}%</strong> tolerance before any numeric alert fires. International spot estimates (XAU/USD &times; USD/INR) are strictly distinguished from the official <strong>IBJA benchmark</strong>.</p>
+    </div>
+
+    <h3 class="col-header" style="margin-top:20px;">4. Zero Hallucinated Numbers</h3>
+    <div class="col-body">
+      <p>Every AI-assisted summary passes a strict numeric regex guard verifying that every number in the output appears verbatim in the fetched source text. If any discrepancy is detected, the pipeline automatically falls back to deterministic extracted facts.</p>
+      <p>All financial dispatches include the notice: <em>"Information only, not investment advice."</em></p>
+    </div>
+  </article>
+</section>
 {% endblock %}

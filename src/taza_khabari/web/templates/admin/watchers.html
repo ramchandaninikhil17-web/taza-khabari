@@ -1,9 +1,12 @@
 {% extends "admin/base.html" %}
-{% block title %}Numeric Watchers{% endblock %}
+{% block title %}Price Watchers{% endblock %}
 {% block content %}
-<div class="grid grid-2" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="card-title"><span>⚡ Add Numeric Trigger</span></div>
+<div class="eyebrow">Multi-Provider Bullion &amp; Markets · Cross-Verification Triggers</div>
+<h2 class="page-headline">Numeric Price Watchers</h2>
+
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Add Numeric Trigger</h3>
     <form method="post" action="/admin/watchers/trigger/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
@@ -41,14 +44,17 @@
           <label class="check-row"><input type="checkbox" name="channels" value="webpush" /> Web Push</label>
         </div>
       </div>
-      <div class="field"><label>Custom Message Template (optional)</label><input name="template" type="text" /></div>
-      <label class="check-row" style="margin-bottom:0.75rem;"><input type="checkbox" name="enabled" value="1" checked /> Enabled</label>
+      <div class="field">
+        <label>Custom Telegram Template (optional: {brand}, {series}, {value}, {unit}, {reason}, {label}, {providers}, {spread}, {time}, {footer})</label>
+        <textarea name="template" rows="2" placeholder="Leave blank to use Telegram Studio default format"></textarea>
+      </div>
+      <label class="check-row" style="margin-bottom:12px;"><input type="checkbox" name="enabled" value="1" checked /> Enabled</label>
       <button type="submit" class="btn btn-primary">Save Trigger</button>
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>🔔 Configured Triggers ({{ triggers | length }})</span></div>
+  <div class="col-cell">
+    <h3 class="col-header">Configured Triggers ({{ triggers | length }})</h3>
     {% if not triggers %}<p class="muted">No numeric triggers yet.</p>{% else %}
     <div class="table-wrap">
       <table>
@@ -56,7 +62,7 @@
         <tbody>
         {% for t in triggers %}
         <tr>
-          <td><strong>{{ t.name }}</strong><br /><span class="badge {% if t.enabled %}badge-green{% else %}badge-muted{% endif %}">{{ 'ON' if t.enabled else 'OFF' }}</span></td>
+          <td><strong>{{ t.name }}</strong><br /><span class="stamp {% if t.enabled %}stamp-solid{% else %}stamp-muted{% endif %}">{{ 'ON' if t.enabled else 'OFF' }}</span></td>
           <td>{{ t.series_name }}</td>
           <td><code>{{ t.trigger_type }}</code> @ {{ t.threshold_value }} ({{ t.window_minutes }}m)</td>
           <td>{{ t.cooldown_sec }}s</td>
@@ -73,21 +79,28 @@
     </div>
     {% endif %}
   </div>
-</div>
+</section>
 
-<div class="card">
-  <div class="card-title"><span>📊 Tracked Price &amp; Indicator Series</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Tracked Price &amp; Indicator Series</h3>
+    <form hx-post="/admin/poll-now" hx-target="#watcher-poll-out" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-sm btn-primary">Poll Prices &amp; Sources Now</button>
+    </form>
+  </div>
+  <div id="watcher-poll-out" style="margin-bottom:10px;"></div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Series</th><th>Latest Verified Reading</th><th>Label</th><th>Cross-Check Settings</th></tr></thead>
+      <thead><tr><th>Series</th><th>Latest Reading</th><th>Label</th><th>Cross-Check Settings (Tol% / MinProv / Sec)</th></tr></thead>
       <tbody>
       {% for s in series %}
       <tr>
         <td><strong>{{ s.name }}</strong><br /><span class="muted">Providers: {{ s.providers | join(', ') }}</span></td>
         <td>
           {% if s.latest %}
-            <strong style="color:var(--gold);">{{ "{:,.2f}".format(s.latest.value) }} {{ s.unit }}</strong>
-            {% if s.latest.verified %}<span class="badge badge-green">✅ Verified</span>{% else %}<span class="badge badge-muted">⚪ Unverified</span>{% endif %}
+            <strong>{{ "{:,.2f}".format(s.latest.value) }} {{ s.unit }}</strong>
+            <span class="stamp {% if s.latest.verified %}stamp-solid{% else %}stamp-muted{% endif %}">{{ 'Verified' if s.latest.verified else 'Unverified' }}</span>
             <br /><span class="muted">{{ s.latest.note }}</span>
           {% else %}
             <span class="muted">Awaiting first poll</span>
@@ -97,9 +110,9 @@
         <td>
           <form method="post" action="/admin/watchers/series/{{ s.id }}/update" class="flex">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <input type="number" step="0.05" name="tolerance_pct" value="{{ s.tolerance_pct }}" style="width:75px;" title="Tolerance %" />
-            <input type="number" name="min_providers" value="{{ s.min_providers }}" style="width:65px;" title="Min Providers" />
-            <input type="number" name="poll_interval_sec" value="{{ s.poll_interval_sec }}" style="width:75px;" title="Poll Sec" />
+            <input type="number" step="0.05" name="tolerance_pct" value="{{ s.tolerance_pct }}" style="width:72px;" title="Tolerance %" />
+            <input type="number" name="min_providers" value="{{ s.min_providers }}" style="width:62px;" title="Min Providers" />
+            <input type="number" name="poll_interval_sec" value="{{ s.poll_interval_sec }}" style="width:72px;" title="Poll Sec" />
             <label class="check-row"><input type="checkbox" name="enabled" value="1" {% if s.enabled %}checked{% endif %} /> ON</label>
             <button type="submit" class="btn btn-sm">Save</button>
           </form>
@@ -109,5 +122,5 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 {% endblock %}

@@ -1,43 +1,52 @@
 <!doctype html>
-<html lang="en" data-theme="{{ theme or 'dark' }}">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0c1a30" />
-  <title>{% block title %}Dashboard{% endblock %} · Taza Khabari</title>
+  <meta name="theme-color" content="#f7f4ec" />
+  <title>{% block title %}Broadsheet{% endblock %} · Taza Khabari</title>
   <link rel="icon" type="image/svg+xml" href="/static/logo.svg" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/theme.css" />
   <script src="/static/htmx.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="/">
-        <img src="/static/logo.svg" alt="Taza Khabari" />
-        <div>
-          <span>Taza Khabari</span>
-          <span class="brand-sub">SACH. SABSE PEHLE.</span>
-        </div>
-      </a>
-      <button type="button" class="nav-toggle" onclick="toggleTkNav()">☰ Menu</button>
+  <div class="broadsheet">
+    <div class="top-rule-row">
+      <span>Verified Archives Edition</span>
+      <span>Verified Archives Edition</span>
+    </div>
+
+    <div class="editorial-nav-wrap">
+      <button type="button" class="nav-toggle" onclick="toggleTkNav()">Index / Menu</button>
       <nav id="tk-nav-links" class="nav-links">
-        <a class="nav-link {% if active_tab=='home' %}active{% endif %}" href="/">Home</a>
-        <a class="nav-link {% if active_tab=='feed' %}active{% endif %}" href="/feed">News Feed</a>
-        <a class="nav-link {% if active_tab=='alerts' %}active{% endif %}" href="/alerts">Alerts</a>
+        <a class="nav-link {% if active_tab=='home' %}active{% endif %}" href="/">Front Page</a>
+        <a class="nav-link {% if active_tab=='feed' %}active{% endif %}" href="/feed">News Wire</a>
+        <a class="nav-link {% if active_tab=='alerts' %}active{% endif %}" href="/alerts">Alert Log</a>
         <a class="nav-link {% if active_tab=='sources' %}active{% endif %}" href="/sources">Sources</a>
         <a class="nav-link {% if active_tab=='methodology' %}active{% endif %}" href="/methodology">Methodology</a>
-        <a class="nav-link" href="/admin/customize">✨ Customize News</a>
-        <a class="nav-link" href="/admin">Control Center ⚙</a>
-        <button type="button" class="btn btn-sm" onclick="toggleTkTheme()" title="Toggle Light/Dark">🌓</button>
+        <a class="nav-link" href="/admin/customize">Telegram Studio</a>
+        <a class="nav-link" href="/admin">Control Desk</a>
       </nav>
+      <div class="story-meta">Live Broadsheet · SSE Active</div>
     </div>
-  </header>
 
-  <main class="container">
+    {% block masthead %}
+    <div class="masthead masthead-compact"><a href="/">Taza Khabari</a></div>
+    <hr class="double-rule" />
+    {% endblock %}
+
     {% block content %}{% endblock %}
-  </main>
 
+    <footer class="footer-rule-row">
+      <span class="footer-left">Information Only · Not Advice</span>
+      <span class="footer-center">Taza Khabari Broadsheet</span>
+      <span class="footer-right">{% block page_num %}Page I · Live Edition{% endblock %}</span>
+    </footer>
+  </div>
   <script src="/static/app.js"></script>
 </body>
 </html>

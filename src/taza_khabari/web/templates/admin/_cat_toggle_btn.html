@@ -1,7 +1,7 @@
 <form hx-post="/admin/categories/{{ cat.id }}/toggle" hx-swap="outerHTML" style="display:inline;">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="enabled" value="{{ 0 if cat.enabled else 1 }}" />
-  <button type="submit" class="btn btn-sm {% if cat.enabled %}btn-gold{% endif %}">
-    {% if cat.enabled %}✅ ON{% else %}⚪ OFF{% endif %}
+  <button type="submit" class="btn btn-sm {% if cat.enabled %}btn-primary{% endif %}">
+    {% if cat.enabled %}ON{% else %}OFF{% endif %}
   </button>
 </form>

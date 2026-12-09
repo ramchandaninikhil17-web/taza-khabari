@@ -96,10 +96,41 @@ def evaluate_routing(
             reasons=[f"Importance score ({cluster.get('importance_score', 0)}) is below normal alert threshold or marked never_alert."],
         )
 
+    # 3b. Global exclude keywords, event-type filter, & verification strictness
+    full_text = " ".join(f"{a.get('title', '')} {a.get('summary', '')}" for a in articles)
+    full_lower = full_text.lower()
+    global_excludes = [str(k).strip().lower() for k in (settings_map.get("global_exclude_keywords") or []) if str(k).strip()]
+    for gx in global_excludes:
+        if gx in full_lower:
+            return RouteDecision(
+                False,
+                "suppressed",
+                alert_level=alert_level,
+                reasons=[f"Matched global exclude keyword '{gx}'."],
+            )
+
+    allowed_ev_types = [str(e).strip() for e in (settings_map.get("allowed_event_types") or []) if str(e).strip()]
+    ev_type = cluster.get("event_type", "general")
+    if allowed_ev_types and ev_type not in allowed_ev_types:
+        return RouteDecision(
+            False,
+            "suppressed",
+            alert_level=alert_level,
+            reasons=[f"Event type '{ev_type}' is excluded by your active alert-type filter."],
+        )
+
+    ver_mode = str(settings_map.get("verification_mode") or (settings_map.get("telegram_config") or {}).get("verification_mode") or "confirmed_and_developing")
+    if ver_mode == "confirmed_only" and verification == "developing":
+        return RouteDecision(
+            False,
+            "suppressed",
+            alert_level=alert_level,
+            reasons=["Verification mode is set to 'Confirmed Only'; single Tier-2 developing story held."],
+        )
+
     # 4. Find matching rule for this topic
     topic_rules = [r for r in rules if r.get("enabled") and r.get("topic_slug") == topic_slug]
     matched_rule: dict[str, Any] | None = None
-    full_text = " ".join(f"{a.get('title', '')} {a.get('summary', '')}" for a in articles)
     entities = []
     for a in articles:
         if isinstance(a.get("entities"), list):
@@ -133,6 +164,29 @@ def evaluate_routing(
     deliv_cfg = matched_rule.get("delivery", {})
     sched_cfg = matched_rule.get("schedule", {})
     channels = list(deliv_cfg.get("channels") or ["telegram"])
+
+    # 4b. Exact alert-level filter (per-rule and global Telegram filter)
+    rule_levels = deliv_cfg.get("alert_levels")
+    if isinstance(rule_levels, list) and rule_levels and alert_level not in rule_levels:
+        return RouteDecision(
+            False,
+            "suppressed",
+            matched_rule=matched_rule,
+            alert_level=alert_level,
+            reasons=[f"Rule '{matched_rule.get('name', topic_slug)}' only allows alert types: {', '.join(rule_levels)}."],
+        )
+    tg_cfg = settings_map.get("telegram_config") or {}
+    tg_levels = tg_cfg.get("alert_levels")
+    if "telegram" in channels and isinstance(tg_levels, list) and tg_levels and alert_level not in tg_levels:
+        channels = [c for c in channels if c != "telegram"]
+        if not channels:
+            return RouteDecision(
+                False,
+                "suppressed",
+                matched_rule=matched_rule,
+                alert_level=alert_level,
+                reasons=[f"Telegram alert type '{alert_level}' is unchecked in your Telegram Studio filter."],
+            )
 
     # 5. Source allow/block & tier & developing checks
     allow_srcs = {s.lower() for s in m_cfg.get("allow_sources", []) if s}

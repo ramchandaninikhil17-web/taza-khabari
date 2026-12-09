@@ -1,9 +1,12 @@
 {% extends "admin/base.html" %}
 {% block title %}Budget &amp; Digests{% endblock %}
 {% block content %}
-<div class="grid grid-2" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="card-title"><span>🛡️ Alert Budget &amp; Fatigue Control</span></div>
+<div class="eyebrow">Alert Rate Limits · Global Mute · Scheduled IST Digests</div>
+<h2 class="page-headline">Alert Budget &amp; Digests</h2>
+
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Alert Budget &amp; Fatigue Control</h3>
     <p class="muted">Used: <strong>{{ alerts_1h }}/{{ max_alerts_per_hour }}</strong> last hour · <strong>{{ alerts_24h }}/{{ max_alerts_per_day }}</strong> last 24h. Overflow goes to next digest (BREAKING bypasses).</p>
     <form method="post" action="/admin/budget/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -15,8 +18,8 @@
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>🔕 Global Mute / Snooze</span></div>
+  <div class="col-cell">
+    <h3 class="col-header">Global Mute / Snooze</h3>
     <p class="muted">Current Mute: <strong>{{ global_mute_until | to_ist if global_mute_until else 'Active (Unmuted)' }}</strong></p>
     <div class="flex">
       {% for hrs in [1, 4, 12, 24] %}
@@ -29,15 +32,15 @@
       <form method="post" action="/admin/budget/mute">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="hours" value="0" />
-        <button type="submit" class="btn btn-gold">Clear Mute</button>
+        <button type="submit" class="btn btn-primary">Clear Mute</button>
       </form>
     </div>
   </div>
-</div>
+</section>
 
-<div class="grid grid-2">
-  <div class="card">
-    <div class="card-title"><span>⏰ Add Scheduled Digest</span></div>
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Add Scheduled Digest</h3>
     <form method="post" action="/admin/budget/digest/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="form-row">
@@ -65,13 +68,19 @@
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title">
-      <span>📅 Active Digests</span>
-      <form hx-post="/admin/budget/digest/preview" hx-target="#digest-pv" hx-swap="innerHTML">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button type="submit" class="btn btn-sm btn-gold">Preview Digest</button>
-      </form>
+  <div class="col-cell">
+    <div class="section-header">
+      <h3 class="col-header" style="margin:0;">Active Digests</h3>
+      <div class="flex">
+        <form hx-post="/admin/budget/digest/preview" hx-target="#digest-pv" hx-swap="innerHTML" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="btn btn-sm">Preview Digest</button>
+        </form>
+        <form hx-post="/admin/budget/digest/send-now" hx-target="#digest-pv" hx-swap="innerHTML" style="display:inline;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="btn btn-sm btn-primary">Send Digest to Telegram Now</button>
+        </form>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
@@ -94,7 +103,7 @@
         </tbody>
       </table>
     </div>
-    <div id="digest-pv" style="margin-top:0.75rem;"></div>
+    <div id="digest-pv" style="margin-top:12px;"></div>
   </div>
-</div>
+</section>
 {% endblock %}

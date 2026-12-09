@@ -1,78 +1,119 @@
 {% extends "public/base.html" %}
-{% block title %}Live Markets &amp; Verified News{% endblock %}
+{% block title %}Live Verified Broadsheet{% endblock %}
+{% block masthead %}
+<h1 class="masthead"><a href="/">Taza Khabari</a></h1>
+<hr class="double-rule" />
+<div class="dateline-row">
+  <span class="dateline-left">Est. MMXXIV · Sach. Sabse Pehle.</span>
+  <span class="dateline-center">Independent Verified Intelligence &amp; Custom Telegram Dispatch</span>
+  <span class="dateline-right">{{ today_ist }} · IST</span>
+</div>
+{% endblock %}
+
 {% block content %}
-<div class="card" style="margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
-  <div>
-    <strong>💎 Live Verified Pulse</strong>
-    <div class="muted">Read-only public dashboard · Polling delay ~1–3 min · Numbers verified across 2+ independent sources · <span id="sse-badge" class="badge badge-cyan">Live SSE</span></div>
-  </div>
-  <div class="flex">
-    <button type="button" class="btn btn-gold btn-sm" onclick="subscribeTkPush(this)">🔔 Enable Browser Push</button>
-    <span id="push-status" class="muted"></span>
-  </div>
-</div>
+<div class="eyebrow">Verified Markets · Official Circulars · Custom Telegram Dispatch</div>
 
-<div class="grid grid-3" style="margin-bottom:1.15rem;">
-  {% for p in price_cards %}
-  <div class="card">
-    <div class="flex between">
-      <strong>{{ p.name }}</strong>
-      {% if p.latest and p.latest.verified %}
-        <span class="badge badge-green">✅ Verified</span>
-      {% elif p.latest %}
-        <span class="badge badge-muted">⚪ Unverified</span>
-      {% else %}
-        <span class="badge badge-muted">Waiting</span>
-      {% endif %}
-    </div>
-    <div class="price-val" style="margin:0.3rem 0;">
-      {% if p.latest %}
-        {{ "{:,.2f}".format(p.latest.value) }} <span style="font-size:0.85rem;color:var(--text-muted);">{{ p.unit }}</span>
-      {% else %}
-        —
-      {% endif %}
-    </div>
-    <svg viewBox="0 0 160 38" width="100%" height="38" style="display:block;margin:0.25rem 0;">
-      <polyline fill="none" stroke="var(--cyan)" stroke-width="2" points="{{ p.sparkline }}" />
-    </svg>
-    <div class="muted" style="font-size:0.76rem;">
-      {{ p.label }}
-      {% if p.latest %} · {{ p.latest.recorded_at | to_ist }}{% endif %}
-      {% if p.pct_change %} · {{ "%+.2f" | format(p.pct_change) }}%{% endif %}
-    </div>
-  </div>
-  {% endfor %}
-</div>
+{% if lead_cluster %}
+  <h2 class="main-headline">{{ lead_cluster.headline }}</h2>
+  <p class="lede">
+    Reported as <strong>{{ lead_cluster.verification_status | upper }}</strong> across
+    {{ lead_cluster.source_domains | join(', ') }}
+    (Importance Score {{ lead_cluster.importance_score }}/100, Topic: {{ (categories.get(lead_cluster.topic_slug) or {}).get('name', lead_cluster.topic_slug or 'General') }}, updated {{ lead_cluster.updated_at | to_ist }}).
+    Every dispatch on this broadsheet is cross-verified from official Tier-1 filings or multiple independent Tier-2 newsrooms before reaching your Telegram channel.
+  </p>
+{% else %}
+  <h2 class="main-headline">Verified Intelligence Without Noise</h2>
+  <p class="lede">
+    Taza Khabari monitors {{ total_sources }} official regulators, bullion benchmarks, and established newsrooms, cross-verifying every figure before dispatching custom alerts to your Telegram. Currently tracking {{ active_categories | length }} of {{ total_categories }} editorial topics with {{ healthy_sources }} healthy sources ready; open the Telegram Studio to choose your exact alert types, message format, and run an immediate live poll.
+  </p>
+{% endif %}
 
-<div class="card">
-  <div class="card-title">
-    <span>📰 Top Verified Story Clusters</span>
-    <a href="/feed" class="btn btn-sm">Full Searchable Feed →</a>
-  </div>
-  {% if not clusters %}
-    <p class="muted">No verified stories ingested yet. Sources poll automatically every 1–5 minutes.</p>
-  {% else %}
-  <div class="grid grid-2">
-    {% for cl in clusters %}
-    <div style="border:1px solid var(--border);border-radius:8px;padding:0.75rem;background:var(--bg-elev);">
-      <div class="flex between" style="margin-bottom:0.35rem;">
-        <span class="badge {% if cl.verification_status=='confirmed' %}badge-green{% else %}badge-gold{% endif %}">
-          {% if cl.verification_status=='confirmed' %}✅ Confirmed{% else %}🟡 Developing{% endif %}
-        </span>
-        <span class="badge badge-cyan">Score {{ cl.importance_score }}</span>
-      </div>
-      <div style="font-weight:700;margin-bottom:0.35rem;">{{ cl.headline }}</div>
-      <div class="muted">
-        Topic: <code>{{ cl.topic_slug or 'general' }}</code> ·
-        Sources: {{ cl.source_domains | join(', ') }} ·
-        {{ cl.updated_at | to_ist }}
-      </div>
+<section class="columns-3">
+  <article class="col-cell">
+    <h3 class="col-header">Verified Dispatches</h3>
+    <div class="col-body">
+      {% if not clusters %}
+        <p>No verified story clusters have been polled yet. Open the <a href="/admin">Control Desk</a> or <a href="/admin/customize">Telegram Studio</a> and trigger an immediate live source poll to populate the wire.</p>
+        <p>Only Tier-1 official notices and multi-source Tier-2 confirmed developments ever escalate to instant alerts; Tier-3 discovery links remain searchable in the archive without disturbing your Telegram.</p>
+      {% else %}
+        {% for cl in clusters[:6] %}
+        <div class="story-item">
+          <div class="story-meta">
+            [{{ cl.verification_status | upper }} · SCORE {{ cl.importance_score }}] · {{ (categories.get(cl.topic_slug) or {}).get('name', cl.topic_slug or 'General') }}
+          </div>
+          <div class="story-title">{{ cl.headline }}</div>
+          <div class="story-meta">{{ cl.source_domains | join(', ') }} · {{ cl.updated_at | to_ist }}</div>
+        </div>
+        {% endfor %}
+      {% endif %}
+      <p style="margin-top:14px;"><a href="/feed">Browse Full Searchable News Wire &rarr;</a></p>
     </div>
-    {% endfor %}
-  </div>
-  {% endif %}
-</div>
-<p class="muted" style="margin-top:1rem;">ℹ️ Market rates &amp; financial news are for information only, not investment advice. FX attribution: Rates By Exchange Rate API.</p>
+  </article>
+
+  <article class="col-cell">
+    <h3 class="col-header">Bullion &amp; Market Ledger</h3>
+    <div class="col-body">
+      <p>Multi-provider readings must agree within configured tolerance before triggering any price movement alert. International spot estimates are strictly separated from official IBJA benchmarks.</p>
+      {% for p in price_cards %}
+      <div class="ledger-row">
+        <div>
+          <strong>{{ p.name }}</strong>
+          <div class="story-meta">
+            {{ p.label }}
+            {% if p.latest %}
+              · {{ p.latest.recorded_at | to_ist }}
+              · {% if p.latest.verified %}VERIFIED{% else %}UNVERIFIED{% endif %}
+            {% endif %}
+          </div>
+        </div>
+        <div class="ledger-val">
+          {% if p.latest %}
+            {{ "{:,.2f}".format(p.latest.value) }} <span class="story-meta">{{ p.unit }}</span>
+            {% if p.pct_change %}<div class="story-meta" style="text-align:right;">{{ "%+.2f" | format(p.pct_change) }}%</div>{% endif %}
+          {% else %}
+            &mdash;
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <p style="margin-top:14px;"><a href="/admin/watchers">Configure Price Thresholds &rarr;</a></p>
+    </div>
+  </article>
+
+  <article class="col-cell">
+    <h3 class="col-header">Telegram &amp; Alert Desk</h3>
+    <div class="col-body">
+      <p>
+        <strong>Channel Status:</strong> {% if tg_enabled %}TELEGRAM CONNECTED &amp; ACTIVE{% else %}TELEGRAM NOT YET CONFIGURED{% endif %}.
+        <strong>Active Alert Types:</strong> {{ (tg_cfg.get('alert_levels') or ['breaking', 'important', 'normal']) | join(', ') | upper }}.
+        <strong>Dispatched (24h):</strong> {{ alerts_24h }}.
+      </p>
+      <p>
+        <strong>Tracked Topics ({{ active_categories | length }}):</strong>
+        {% if active_categories %}
+          {{ active_categories | map(attribute='name') | join(', ') }}.
+        {% else %}
+          None switched on yet.
+        {% endif %}
+      </p>
+      {% if recent_alerts %}
+        {% for a in recent_alerts[:3] %}
+        <div class="story-item">
+          <div class="story-meta">[{{ a.alert_level | upper }} · {{ a.status | upper }}] · {{ a.created_at | to_ist }}</div>
+          <div class="story-title">{{ a.headline }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p>No alerts dispatched in the current cycle. Use the Telegram Studio to customize your header brand, message fields, alert severity levels, and send an instant live test.</p>
+      {% endif %}
+      <div class="flex" style="margin-top:14px;">
+        <a href="/admin/customize" class="btn btn-primary">Customize Telegram</a>
+        <button type="button" class="btn" onclick="subscribeTkPush(this)">Browser Push</button>
+      </div>
+      <div id="push-status" class="story-meta" style="margin-top:6px;"></div>
+    </div>
+  </article>
+</section>
 
 <script>
 (function () {

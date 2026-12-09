@@ -1,10 +1,10 @@
-<div style="border:1px solid var(--border);border-radius:8px;padding:0.8rem;background:var(--bg-elev);">
-  <div class="flex between" style="margin-bottom:0.45rem;">
+<div class="tg-preview-box">
+  <div class="flex between" style="margin-bottom:6px;">
     <strong>Topic: {{ preview.primary_topic or 'Uncategorized' }}</strong>
     {% if preview.would_alert %}
-      <span class="badge badge-green">WOULD ALERT ({{ preview.alert_level | upper }})</span>
+      <span class="stamp stamp-solid">WOULD ALERT ({{ preview.alert_level | upper }})</span>
     {% else %}
-      <span class="badge badge-muted">SUPPRESSED ({{ preview.route_status }})</span>
+      <span class="stamp stamp-muted">SUPPRESSED ({{ preview.route_status }})</span>
     {% endif %}
   </div>
   <div class="muted">

@@ -11,7 +11,7 @@ import httpx
 from taza_khabari.config import Settings, now_utc, now_utc_iso, parse_iso
 from taza_khabari.db.repository import Repository
 from taza_khabari.logging_setup import get_logger
-from taza_khabari.pipeline.classify import classify_article
+from taza_khabari.pipeline.classify import classify_article, match_rule_logic
 from taza_khabari.pipeline.dedupe import cluster_article, compute_cluster_source_counts
 from taza_khabari.pipeline.normalize import (
     canonicalize_url,
@@ -60,6 +60,10 @@ class PipelineEngine:
             "global_mute_until": self.repo.get_setting("global_mute_until", None),
             "scoring_weights": self.repo.get_setting("scoring_weights", {}),
             "alert_thresholds": self.repo.get_setting("alert_thresholds", {}),
+            "telegram_config": self.repo.get_setting("telegram_config", {}) or {},
+            "global_exclude_keywords": self.repo.get_setting("global_exclude_keywords", []) or [],
+            "allowed_event_types": self.repo.get_setting("allowed_event_types", []) or [],
+            "verification_mode": self.repo.get_setting("verification_mode", "confirmed_and_developing"),
         }
 
     async def process_entry(
@@ -142,10 +146,14 @@ class PipelineEngine:
             tier2_required=int(settings_map["tier2_confirmations_required"]),
         )
 
-        # Pick rule matching primary_topic for scoring weights
+        # Pick rule matching primary_topic (prefer one whose match logic passes) for scoring weights
+        topic_rules_enabled = [r for r in rules if r.get("enabled") and r.get("topic_slug") == primary_topic]
         topic_rule = next(
-            (r for r in rules if r.get("enabled") and r.get("topic_slug") == primary_topic),
-            None,
+            (
+                r for r in topic_rules_enabled
+                if match_rule_logic(f"{display_title} {entry.summary}", r.get("match", {}), entities=entities, event_type=event_type)
+            ),
+            topic_rules_enabled[0] if topic_rules_enabled else None,
         )
         score, alert_level, breakdown = score_cluster(
             articles=cluster_articles,
@@ -212,15 +220,21 @@ class PipelineEngine:
         if should_emit:
             matched_rule = decision.matched_rule or {}
             deliv = matched_rule.get("delivery", {})
+            tg_cfg = settings_map.get("telegram_config") or {}
             global_style = str(self.repo.get_setting("bot_message_style", "simple") or "simple")
-            fmt_mode = "simple" if global_style == "simple" and deliv.get("format", "short") == "short" else deliv.get("format", "short")
+            tg_summary_mode = str(tg_cfg.get("summary_mode") or "")
+            if tg_summary_mode in ("headline", "simple", "short", "full"):
+                fmt_mode = tg_summary_mode
+            else:
+                fmt_mode = "simple" if global_style == "simple" and deliv.get("format", "short") == "short" else deliv.get("format", "short")
+            eff_lang = str(tg_cfg.get("language") or deliv.get("language") or self.repo.get_setting("language", "en") or "en")
             topic_name = cats_by_slug.get(primary_topic, {}).get("name", primary_topic or "News")
             summary_txt, used_ai = await build_grounded_summary(
                 headline=cluster_state["headline"],
                 raw_summary=entry.summary,
                 raw_text=entry.raw_text,
-                format_mode="headline" if fmt_mode == "simple" else fmt_mode,
-                language=deliv.get("language", "en"),
+                format_mode="headline" if fmt_mode in ("simple", "headline") else fmt_mode,
+                language=eff_lang,
                 ai_cfg=self._ai_cfg(),
                 client=client,
             )
@@ -236,8 +250,9 @@ class PipelineEngine:
                 update_seq=decision.update_seq,
                 timezone_name=str(settings_map["timezone"]),
                 show_score_tier=bool(deliv.get("show_score_tier", True)),
-                emoji_style=str(deliv.get("emoji_style", "standard")),
+                emoji_style=str(tg_cfg.get("emoji_style") or deliv.get("emoji_style", "standard")),
                 format_mode=fmt_mode,
+                tg_cfg=tg_cfg,
             )
             dedupe_key = f"cluster:{cluster_id}:upd:{decision.update_seq}"
             explanation = {
@@ -394,11 +409,14 @@ class PipelineEngine:
             "sample_titles": [e.title for e in entries[:3]],
         }
 
-    async def poll_due_sources(self) -> list[dict[str, Any]]:
-        """Poll all enabled sources whose poll_interval_sec has elapsed."""
+    async def poll_due_sources(self, *, force: bool = False) -> list[dict[str, Any]]:
+        """Poll all enabled sources whose poll_interval_sec has elapsed (or all enabled if force=True)."""
         now = now_utc()
         due: list[dict[str, Any]] = []
         for s in self.repo.list_sources(enabled_only=True):
+            if force:
+                due.append(s)
+                continue
             last_ok = parse_iso(s.get("last_success_at"))
             last_err = parse_iso(s.get("last_error_at"))
             last_try = max([d for d in (last_ok, last_err) if d is not None], default=None)
@@ -421,12 +439,15 @@ class PipelineEngine:
 
             return list(await asyncio.gather(*[_run(s) for s in due]))
 
-    async def poll_due_series(self) -> list[dict[str, Any]]:
-        """Poll enabled numeric series whose poll_interval_sec has elapsed and evaluate triggers."""
+    async def poll_due_series(self, *, force: bool = False) -> list[dict[str, Any]]:
+        """Poll enabled numeric series whose poll_interval_sec has elapsed (or all if force=True) and evaluate triggers."""
         now = now_utc()
         series_list = self.repo.list_numeric_series(enabled_only=True)
         due: list[dict[str, Any]] = []
         for s in series_list:
+            if force:
+                due.append(s)
+                continue
             ticks = self.repo.list_price_ticks(s["id"], limit=1)
             last_dt = parse_iso(ticks[0]["recorded_at"]) if ticks else None
             if last_dt is None or (now - last_dt).total_seconds() >= int(s.get("poll_interval_sec", 60)):

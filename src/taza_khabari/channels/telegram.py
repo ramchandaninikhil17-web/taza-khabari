@@ -158,6 +158,12 @@ class TelegramAdapter:
         chat_id = self._chat_id()
         if not chat_id or not self._token():
             return DeliveryResult(ok=False, status="skipped", error="Telegram credentials missing")
+        tg_cfg = self.repo.get_setting("telegram_config", {}) or {}
+        include_buttons = bool(tg_cfg.get("include_inline_buttons", True))
+        disable_preview = bool(tg_cfg.get("disable_web_page_preview", True))
+        silent_normal = bool(tg_cfg.get("silent_normal_alerts", False))
+        is_silent = silent_normal and str(alert.get("alert_level", "")) == "normal"
+
         chunks = split_telegram_text(alert["body_text"])
         last_msg_id = ""
         try:
@@ -165,9 +171,11 @@ class TelegramAdapter:
                 payload: dict[str, Any] = {
                     "chat_id": chat_id,
                     "text": chunk,
-                    "disable_web_page_preview": True,
+                    "disable_web_page_preview": disable_preview,
                 }
-                if idx == len(chunks) - 1 and alert.get("id"):
+                if is_silent:
+                    payload["disable_notification"] = True
+                if include_buttons and idx == len(chunks) - 1 and alert.get("id"):
                     payload["reply_markup"] = build_alert_keyboard(int(alert["id"]))
                 res = await self._api_call("sendMessage", payload)
                 last_msg_id = str(res.get("result", {}).get("message_id", ""))
@@ -176,10 +184,24 @@ class TelegramAdapter:
         except Exception as exc:
             return DeliveryResult(ok=False, status="failed", error=f"{type(exc).__name__}: {exc}")
 
-    async def send_text(self, text: str, chat_id: str | None = None, reply_markup: dict[str, Any] | None = None) -> DeliveryResult:
+    async def send_text(
+        self,
+        text: str,
+        chat_id: str | None = None,
+        reply_markup: dict[str, Any] | None = None,
+        *,
+        disable_web_page_preview: bool | None = None,
+        disable_notification: bool = False,
+    ) -> DeliveryResult:
         target = chat_id or self._chat_id()
         if not target or not self._token():
             return DeliveryResult(ok=False, status="skipped", error="Telegram credentials missing")
+        tg_cfg = self.repo.get_setting("telegram_config", {}) or {}
+        disable_preview = (
+            bool(tg_cfg.get("disable_web_page_preview", True))
+            if disable_web_page_preview is None
+            else disable_web_page_preview
+        )
         chunks = split_telegram_text(text)
         last_msg_id = ""
         try:
@@ -187,8 +209,10 @@ class TelegramAdapter:
                 payload: dict[str, Any] = {
                     "chat_id": target,
                     "text": chunk,
-                    "disable_web_page_preview": True,
+                    "disable_web_page_preview": disable_preview,
                 }
+                if disable_notification:
+                    payload["disable_notification"] = True
                 if reply_markup and idx == len(chunks) - 1:
                     payload["reply_markup"] = reply_markup
                 res = await self._api_call("sendMessage", payload)

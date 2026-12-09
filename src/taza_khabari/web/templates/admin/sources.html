@@ -1,8 +1,17 @@
 {% extends "admin/base.html" %}
 {% block title %}Source Manager{% endblock %}
 {% block content %}
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title"><span>{% if edit_src %}✏️ Edit Source #{{ edit_src.id }}{% else %}➕ Add / Edit Source (RSS, JSON API, or Page-Watch){% endif %}</span></div>
+<div class="eyebrow">RSS / Atom · JSON API · CSS Page-Watch Registry</div>
+<h2 class="page-headline">{% if edit_src %}Edit Source #{{ edit_src.id }}{% else %}Source Manager{% endif %}</h2>
+
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">{% if edit_src %}Edit Feed{% else %}Add or Update Feed{% endif %}</h3>
+    <form hx-post="/admin/poll-now" hx-target="#source-test-box" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-primary btn-sm">Poll All Enabled Sources Now</button>
+    </form>
+  </div>
   <form method="post" action="/admin/sources/save">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="source_id" value="{{ edit_src.id if edit_src else '' }}" />
@@ -28,13 +37,13 @@
           <option value="3" {% if edit_src and edit_src.tier==3 %}selected{% endif %}>Tier 3 (Discovery Only)</option>
         </select>
       </div>
-      <div><label>Trust Weight (0–100)</label><input name="trust_weight" type="number" min="0" max="100" value="{{ edit_src.trust_weight if edit_src else 80 }}" /></div>
+      <div><label>Trust Weight (0-100)</label><input name="trust_weight" type="number" min="0" max="100" value="{{ edit_src.trust_weight if edit_src else 80 }}" /></div>
     </div>
     <div class="form-row">
       <div><label>Poll Interval (sec)</label><input name="poll_interval_sec" type="number" value="{{ edit_src.poll_interval_sec if edit_src else 180 }}" /></div>
       <div><label>Timeout (sec)</label><input name="timeout_sec" type="number" value="{{ edit_src.timeout_sec if edit_src else 12 }}" /></div>
       <div><label>Topics (comma-separated slugs)</label><input name="topics" type="text" value="{{ (edit_src.topics or []) | join(', ') if edit_src else '' }}" /></div>
-      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+      <div style="display:flex;align-items:end;padding-bottom:6px;">
         <label class="check-row"><input type="checkbox" name="enabled" value="1" {% if not edit_src or edit_src.enabled %}checked{% endif %} /> Enabled</label>
       </div>
     </div>
@@ -42,15 +51,20 @@
       <label>Parser Config JSON (e.g. {"item_selector": "table a"} for page-watch)</label>
       <input name="config_json" type="text" value='{{ (edit_src.config if edit_src else {}) | tojson }}' />
     </div>
-    <button type="submit" class="btn btn-primary">Save Source</button>
-    {% if edit_src %}<a href="/admin/sources" class="btn">Cancel</a>{% endif %}
+    <div class="flex">
+      <button type="submit" class="btn btn-primary">Save Source</button>
+      {% if edit_src %}<a href="/admin/sources" class="btn">Cancel</a>{% endif %}
+    </div>
   </form>
-</div>
+</section>
 
-<div id="source-test-box" style="margin-bottom:1rem;"></div>
+<div id="source-test-box" style="margin-bottom:14px;"></div>
 
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title"><span>📡 Configured Sources ({{ sources | length }})</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Configured Sources ({{ sources | length }})</h3>
+    <span class="story-meta">Live health registry</span>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Source</th><th>Tier / Kind</th><th>Poll</th><th>Health &amp; Latency</th><th>24h Items</th><th>Actions</th></tr></thead>
@@ -58,19 +72,19 @@
       {% for s in sources %}
       <tr>
         <td><strong>{{ s.name }}</strong><br /><span class="muted mono">{{ s.url[:65] }}</span></td>
-        <td><span class="badge {% if s.tier==1 %}badge-gold{% elif s.tier==2 %}badge-cyan{% else %}badge-muted{% endif %}">T{{ s.tier }} · {{ s.trust_weight }}</span><br /><span class="muted">{{ s.kind }}</span></td>
+        <td><span class="stamp {% if s.tier==1 %}stamp-solid{% elif s.tier==3 %}stamp-muted{% endif %}">T{{ s.tier }} · {{ s.trust_weight }}</span><br /><span class="muted">{{ s.kind }}</span></td>
         <td class="muted">{{ s.poll_interval_sec }}s</td>
         <td>
-          {% if not s.enabled %}<span class="badge badge-muted">Disabled{% if s.auto_disabled %} (Auto){% endif %}</span>
-          {% elif s.last_error %}<span class="badge badge-red">Err ({{ s.consecutive_failures }})</span><br /><span class="muted">{{ s.last_error[:60] }}</span>
-          {% elif s.last_success_at %}<span class="badge badge-green">OK</span> <span class="muted">{{ s.latency_ms or 0 }}ms · {{ s.last_success_at | to_ist }}</span>
-          {% else %}<span class="badge badge-cyan">Ready</span>{% endif %}
+          {% if not s.enabled %}<span class="stamp stamp-muted">Disabled{% if s.auto_disabled %} (Auto){% endif %}</span>
+          {% elif s.last_error %}<span class="stamp">Err ({{ s.consecutive_failures }})</span><br /><span class="muted">{{ s.last_error[:60] }}</span>
+          {% elif s.last_success_at %}<span class="stamp stamp-solid">OK</span> <span class="muted">{{ s.latency_ms or 0 }}ms · {{ s.last_success_at | to_ist }}</span>
+          {% else %}<span class="stamp">Ready</span>{% endif %}
         </td>
         <td>{{ s.items_last_24h }}</td>
         <td class="flex">
           <form hx-post="/admin/sources/{{ s.id }}/test" hx-target="#source-test-box" hx-swap="innerHTML" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button type="submit" class="btn btn-sm btn-gold">Test Now</button>
+            <button type="submit" class="btn btn-sm">Test Now</button>
           </form>
           <a href="/admin/sources?edit_id={{ s.id }}" class="btn btn-sm">Edit</a>
           <form method="post" action="/admin/sources/{{ s.id }}/delete" style="display:inline;" onsubmit="return confirm('Delete source?');">
@@ -83,10 +97,12 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 
-<div class="card">
-  <div class="card-title"><span>🩺 Recent Fetch Logs</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Recent Fetch Logs</h3>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Source</th><th>HTTP</th><th>Latency</th><th>Items</th><th>Error</th><th>Time</th></tr></thead>
@@ -104,5 +120,5 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 {% endblock %}

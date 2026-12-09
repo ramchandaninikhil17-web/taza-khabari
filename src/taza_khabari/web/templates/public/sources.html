@@ -1,8 +1,15 @@
 {% extends "public/base.html" %}
-{% block title %}Source Health{% endblock %}
+{% block title %}Sources{% endblock %}
+{% block page_num %}Page IV · Source Registry{% endblock %}
 {% block content %}
-<div class="card">
-  <div class="card-title"><span>🩺 Source Health &amp; Tier Registry ({{ sources | length }})</span></div>
+<h2 class="page-headline">Source Health &amp; Tier Registry</h2>
+<div class="eyebrow">Official Tier-1 Filings · Newsroom Tier-2 Feeds · Discovery</div>
+
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Registered Feeds ({{ sources | length }})</h3>
+    <a href="/admin/sources" class="btn btn-sm">Manage Sources</a>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Source</th><th>Tier</th><th>Weight</th><th>Kind</th><th>Health</th><th>Latency</th><th>24h Items</th></tr></thead>
@@ -10,14 +17,14 @@
       {% for s in sources %}
       <tr>
         <td><a href="{{ s.url }}" target="_blank" rel="noopener"><strong>{{ s.name }}</strong></a></td>
-        <td><span class="badge {% if s.tier==1 %}badge-gold{% elif s.tier==2 %}badge-cyan{% else %}badge-muted{% endif %}">Tier {{ s.tier }}</span></td>
+        <td><span class="stamp {% if s.tier==1 %}stamp-solid{% elif s.tier==3 %}stamp-muted{% endif %}">Tier {{ s.tier }}</span></td>
         <td>{{ s.trust_weight }}</td>
         <td>{{ s.kind }}</td>
         <td>
-          {% if not s.enabled %}<span class="badge badge-muted">Disabled</span>
-          {% elif s.last_error %}<span class="badge badge-red">Error</span> <span class="muted">{{ s.last_error[:50] }}</span>
-          {% elif s.last_success_at %}<span class="badge badge-green">Healthy</span>
-          {% else %}<span class="badge badge-cyan">Ready</span>{% endif %}
+          {% if not s.enabled %}<span class="stamp stamp-muted">Disabled</span>
+          {% elif s.last_error %}<span class="stamp">Error</span> <span class="muted">{{ s.last_error[:50] }}</span>
+          {% elif s.last_success_at %}<span class="stamp stamp-solid">Healthy</span>
+          {% else %}<span class="stamp">Ready</span>{% endif %}
         </td>
         <td class="muted">{{ s.latency_ms or '-' }} ms</td>
         <td>{{ s.items_last_24h }}</td>
@@ -26,5 +33,5 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 {% endblock %}

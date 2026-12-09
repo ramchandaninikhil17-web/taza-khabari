@@ -1,9 +1,12 @@
 {% extends "admin/base.html" %}
-{% block title %}Categories &amp; Topics{% endblock %}
+{% block title %}Topics &amp; Categories{% endblock %}
 {% block content %}
-<div class="grid grid-2" style="margin-bottom:1rem;">
-  <div class="card">
-    <div class="card-title"><span>➕ Create / Edit Category or Sub-topic</span></div>
+<div class="eyebrow">Taxonomy Management · Sub-Topics · Priorities</div>
+<h2 class="page-headline">Topics &amp; Category Tree</h2>
+
+<section class="columns-2">
+  <div class="col-cell">
+    <h3 class="col-header">Create / Edit Topic</h3>
     <form method="post" action="/admin/categories/save">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" id="cat_id" name="cat_id" value="" />
@@ -19,26 +22,26 @@
       </div>
       <div class="form-row">
         <div>
-          <label for="cat_parent">Parent Category (optional sub-topic)</label>
+          <label for="cat_parent">Parent Category</label>
           <select id="cat_parent" name="parent_id">
             <option value="">Root Category</option>
             {% for c in categories %}
-            <option value="{{ c.id }}">{{ c.emoji }} {{ c.name }}</option>
+            <option value="{{ c.id }}">{{ c.name }}</option>
             {% endfor %}
           </select>
         </div>
         <div>
-          <label for="cat_emoji">Emoji</label>
+          <label for="cat_emoji">Emoji (for Telegram)</label>
           <input id="cat_emoji" name="emoji" type="text" value="📰" />
         </div>
         <div>
-          <label for="cat_color">Colour</label>
-          <input id="cat_color" name="color" type="text" value="#38bdf8" />
+          <label for="cat_color">Tag Code</label>
+          <input id="cat_color" name="color" type="text" value="#141210" />
         </div>
       </div>
       <div class="form-row">
         <div>
-          <label for="cat_priority">Priority (0–100)</label>
+          <label for="cat_priority">Priority (0-100)</label>
           <input id="cat_priority" name="priority" type="number" value="60" />
         </div>
         <div>
@@ -50,37 +53,40 @@
         <label for="cat_desc">Description</label>
         <input id="cat_desc" name="description" type="text" />
       </div>
-      <label class="check-row" style="margin-bottom:0.75rem;">
+      <label class="check-row" style="margin-bottom:12px;">
         <input type="checkbox" id="cat_enabled" name="enabled" value="1" /> Enabled (alerts active)
       </label>
-      <button type="submit" class="btn btn-primary">Save Category</button>
+      <button type="submit" class="btn btn-primary">Save Topic</button>
     </form>
   </div>
 
-  <div class="card">
-    <div class="card-title"><span>🔀 Merge Two Categories</span></div>
+  <div class="col-cell">
+    <h3 class="col-header">Merge Two Topics</h3>
     <p class="muted">Move all rules and sub-topics from one category into another and remove the old one.</p>
     <form method="post" action="/admin/categories/merge">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
         <label for="merge_src">Merge From (Source)</label>
         <select id="merge_src" name="source_id">
-          {% for c in categories %}<option value="{{ c.id }}">{{ c.emoji }} {{ c.name }}</option>{% endfor %}
+          {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
       </div>
       <div class="field">
         <label for="merge_tgt">Merge Into (Target)</label>
         <select id="merge_tgt" name="target_id">
-          {% for c in categories %}<option value="{{ c.id }}">{{ c.emoji }} {{ c.name }}</option>{% endfor %}
+          {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
       </div>
-      <button type="submit" class="btn btn-gold">Merge Categories</button>
+      <button type="submit" class="btn">Merge Categories</button>
     </form>
   </div>
-</div>
+</section>
 
-<div class="card">
-  <div class="card-title"><span>🗂️ Taxonomy Tree (Only Gold &amp; Silver starts ON)</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Taxonomy Tree ({{ categories | length }})</h3>
+    <span class="story-meta">Only Gold &amp; Silver starts ON</span>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Order</th><th>Category</th><th>Parent</th><th>Slug</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead>
@@ -88,7 +94,7 @@
       {% for cat in categories %}
       <tr>
         <td>{{ cat.sort_order }}</td>
-        <td><strong style="color:{{ cat.color }};">{{ cat.emoji }} {{ cat.name }}</strong><br /><span class="muted">{{ cat.description }}</span></td>
+        <td><strong>{{ cat.name }}</strong><br /><span class="muted">{{ cat.description }}</span></td>
         <td>{{ cat.parent_name }}</td>
         <td><code>{{ cat.slug }}</code></td>
         <td>{{ cat.priority }}</td>
@@ -105,7 +111,7 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 
 <script>
 function fillCategoryEdit(id, pid, slug, name, emoji, color, desc, prio, sort, enabled) {

@@ -1,8 +1,10 @@
 {% extends "admin/base.html" %}
 {% block title %}Topic Rules{% endblock %}
 {% block content %}
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title"><span>{% if edit_rule %}✏️ Edit Rule #{{ edit_rule.id }}{% else %}➕ Create / Edit Topic Rule{% endif %}</span></div>
+<div class="eyebrow">Per-Topic Matching · Exact Alert Types · Quiet Hours</div>
+<h2 class="page-headline">{% if edit_rule %}Edit Rule #{{ edit_rule.id }}{% else %}Topic Routing Rules{% endif %}</h2>
+
+<section class="section-band">
   {% set m = edit_rule.match if edit_rule else {} %}
   {% set imp = edit_rule.importance if edit_rule else {} %}
   {% set d = edit_rule.delivery if edit_rule else {} %}
@@ -17,11 +19,11 @@
         <label>Topic</label>
         <select name="topic_slug">
           {% for c in categories %}
-          <option value="{{ c.slug }}" {% if edit_rule and edit_rule.topic_slug==c.slug %}selected{% endif %}>{{ c.emoji }} {{ c.name }}</option>
+          <option value="{{ c.slug }}" {% if edit_rule and edit_rule.topic_slug==c.slug %}selected{% endif %}>{{ c.name }}</option>
           {% endfor %}
         </select>
       </div>
-      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+      <div style="display:flex;align-items:end;padding-bottom:6px;">
         <label class="check-row"><input type="checkbox" name="enabled" value="1" {% if not edit_rule or edit_rule.enabled %}checked{% endif %} /> Rule Enabled</label>
       </div>
     </div>
@@ -29,13 +31,13 @@
     <div class="form-row">
       <div><label>Include Keywords (comma-separated)</label><input name="include_kw" type="text" value="{{ (m.get('include') or []) | join(', ') }}" /></div>
       <div><label>Exclude Keywords (comma-separated)</label><input name="exclude_kw" type="text" value="{{ (m.get('exclude') or []) | join(', ') }}" /></div>
-      <div><label>AND Group (all must match, comma-separated)</label><input name="and_group" type="text" value="{{ (m.get('and_groups')[0] if m.get('and_groups') else []) | join(', ') }}" /></div>
+      <div><label>AND Group (all must match)</label><input name="and_group" type="text" value="{{ (m.get('and_groups')[0] if m.get('and_groups') else []) | join(', ') }}" /></div>
     </div>
 
     <div class="form-row">
       <div><label>NOT Terms</label><input name="not_terms" type="text" value="{{ (m.get('not_terms') or []) | join(', ') }}" /></div>
       <div><label>Regex (optional)</label><input name="regex" type="text" value="{{ m.get('regex', '') }}" /></div>
-      <div><label>Entities (e.g. RBI, SEBI, IBJA)</label><input name="entities" type="text" value="{{ (m.get('entities') or []) | join(', ') }}" /></div>
+      <div><label>Entities (RBI, SEBI, IBJA)</label><input name="entities" type="text" value="{{ (m.get('entities') or []) | join(', ') }}" /></div>
       <div><label>Event Types</label><input name="event_types" type="text" value="{{ (m.get('event_types') or []) | join(', ') }}" /></div>
     </div>
 
@@ -55,7 +57,7 @@
     <div class="form-row">
       <div><label>Languages (en, hi, hinglish)</label><input name="languages" type="text" value="{{ (m.get('languages') or ['en','hi','hinglish']) | join(', ') }}" /></div>
       <div><label>Region</label><input name="region" type="text" value="{{ m.get('region', 'all') }}" /></div>
-      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+      <div style="display:flex;align-items:end;padding-bottom:6px;">
         <label class="check-row"><input type="checkbox" name="allow_developing" value="1" {% if m.get('allow_developing') %}checked{% endif %} /> Allow Developing (single Tier-2)</label>
       </div>
     </div>
@@ -82,6 +84,15 @@
           <label class="check-row"><input type="checkbox" name="channels" value="whatsapp" {% if 'whatsapp' in chs %}checked{% endif %} /> WhatsApp</label>
           <label class="check-row"><input type="checkbox" name="channels" value="webpush" {% if 'webpush' in chs %}checked{% endif %} /> Web Push</label>
           <label class="check-row"><input type="checkbox" name="channels" value="email" {% if 'email' in chs %}checked{% endif %} /> Email</label>
+        </div>
+      </div>
+      <div>
+        <label>Exact Alert Levels for This Rule</label>
+        <div class="flex">
+          {% set rlvls = d.get('alert_levels', ['breaking', 'important', 'normal']) %}
+          <label class="check-row"><input type="checkbox" name="alert_levels" value="breaking" {% if 'breaking' in rlvls %}checked{% endif %} /> Breaking</label>
+          <label class="check-row"><input type="checkbox" name="alert_levels" value="important" {% if 'important' in rlvls %}checked{% endif %} /> Important</label>
+          <label class="check-row"><input type="checkbox" name="alert_levels" value="normal" {% if 'normal' in rlvls %}checked{% endif %} /> Normal</label>
         </div>
       </div>
       <div>
@@ -117,9 +128,10 @@
         <select name="emoji_style">
           <option value="standard" {% if d.get('emoji_style','standard')=='standard' %}selected{% endif %}>Standard</option>
           <option value="minimal" {% if d.get('emoji_style')=='minimal' %}selected{% endif %}>Minimal</option>
+          <option value="none" {% if d.get('emoji_style')=='none' %}selected{% endif %}>No Emojis</option>
         </select>
       </div>
-      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+      <div style="display:flex;align-items:end;padding-bottom:6px;">
         <label class="check-row"><input type="checkbox" name="show_score_tier" value="1" {% if d.get('show_score_tier', True) %}checked{% endif %} /> Show Score &amp; Tier</label>
       </div>
     </div>
@@ -128,28 +140,33 @@
       <div><label>Quiet Start (IST HH:MM)</label><input name="quiet_start" type="text" placeholder="23:00" value="{{ sch.get('quiet_start', '') }}" /></div>
       <div><label>Quiet End (IST HH:MM)</label><input name="quiet_end" type="text" placeholder="07:00" value="{{ sch.get('quiet_end', '') }}" /></div>
       <div><label>Quiet Days (mon,tue...)</label><input name="quiet_days" type="text" value="{{ (sch.get('quiet_days') or []) | join(', ') }}" /></div>
-      <div style="display:flex;align-items:end;padding-bottom:0.4rem;">
+      <div style="display:flex;align-items:end;padding-bottom:6px;">
         <label class="check-row"><input type="checkbox" name="breaking_bypasses_quiet" value="1" {% if sch.get('breaking_bypasses_quiet', True) %}checked{% endif %} /> BREAKING bypasses quiet hours</label>
       </div>
     </div>
 
-    <button type="submit" class="btn btn-primary">Save Rule</button>
-    {% if edit_rule %}<a href="/admin/rules" class="btn">Cancel Edit</a>{% endif %}
+    <div class="flex">
+      <button type="submit" class="btn btn-primary">Save Rule</button>
+      {% if edit_rule %}<a href="/admin/rules" class="btn">Cancel Edit</a>{% endif %}
+    </div>
   </form>
-</div>
+</section>
 
-<div class="card">
-  <div class="card-title"><span>📜 Configured Rules ({{ rules | length }})</span></div>
+<section class="section-band">
+  <div class="section-header">
+    <h3 class="section-title">Configured Rules ({{ rules | length }})</h3>
+    <span class="story-meta">Active routing definitions</span>
+  </div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Name</th><th>Topic</th><th>Keywords</th><th>Delivery</th><th>Snooze</th><th>Actions</th></tr></thead>
       <tbody>
       {% for r in rules %}
       <tr>
-        <td><strong>{{ r.name }}</strong><br /><span class="badge {% if r.enabled %}badge-green{% else %}badge-muted{% endif %}">{{ 'ON' if r.enabled else 'OFF' }}</span></td>
+        <td><strong>{{ r.name }}</strong><br /><span class="stamp {% if r.enabled %}stamp-solid{% else %}stamp-muted{% endif %}">{{ 'ON' if r.enabled else 'OFF' }}</span></td>
         <td><code>{{ r.topic_slug }}</code></td>
         <td class="muted">{{ (r.match.get('include') or [])[:6] | join(', ') }}</td>
-        <td class="muted">{{ r.delivery.get('mode', 'instant') }} · {{ (r.delivery.get('channels') or []) | join(', ') }}</td>
+        <td class="muted">{{ r.delivery.get('mode', 'instant') }} · {{ (r.delivery.get('channels') or []) | join(', ') }} · {{ (r.delivery.get('alert_levels') or ['all']) | join('/') }}</td>
         <td class="muted">{{ r.snoozed_until | to_ist if r.snoozed_until else 'Active' }}</td>
         <td class="flex">
           <a href="/admin/rules?edit_id={{ r.id }}" class="btn btn-sm">Edit</a>
@@ -168,5 +185,5 @@
       </tbody>
     </table>
   </div>
-</div>
+</section>
 {% endblock %}
